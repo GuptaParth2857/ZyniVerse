@@ -7,7 +7,7 @@ import RichCaption from "@/components/RichCaption";
 import ReelShare from "./ReelShare";
 import ReelViewReporter from "./ReelViewReporter";
 
-export const revalidate = 259200;
+export const revalidate = 604800; // 7 days - capped to stay inside the ISR write budget
 
 // Next.js only enables on-demand ISR for a dynamic segment when
 // `generateStaticParams` exists. Empty array => no build-time prerender, but
@@ -16,7 +16,7 @@ export function generateStaticParams() {
   return [];
 }
 
-const BASE_URL = process.env.NEXT_PUBLIC_BASE_URL || "https://zyverse.in";
+const BASE_URL = process.env.NEXT_PUBLIC_SOCIAL_BASE_URL || "https://zyverse.in";
 
 interface PageProps {
   params: Promise<{ id: string }>;

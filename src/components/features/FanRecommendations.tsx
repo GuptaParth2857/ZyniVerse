@@ -24,8 +24,6 @@ export default function FanRecommendations({ mediaId, mediaTitle, className = ""
   const [recs, setRecs] = useState<Rec[]>([]);
   const [loading, setLoading] = useState(true);
   const [showForm, setShowForm] = useState(false);
-  const [toTitle, setToTitle] = useState("");
-  const [toId, setToId] = useState("");
   const [meaning, setMeaning] = useState("");
   const [msg, setMsg] = useState<{ type: "ok" | "err"; text: string } | null>(null);
   const [busy, setBusy] = useState(false);
@@ -61,10 +59,9 @@ export default function FanRecommendations({ mediaId, mediaTitle, className = ""
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          fromMediaId: mediaId,
-          fromTitle: mediaTitle,
-          toMediaId: Number(toId),
-          toTitle,
+          // The page anime is already known from the route — no ID to type.
+          mediaId,
+          mediaTitle,
           meaning,
         }),
       });
@@ -72,8 +69,6 @@ export default function FanRecommendations({ mediaId, mediaTitle, className = ""
       if (!res.ok) throw new Error(d.error || "Failed to add");
       setRecs((prev) => [d.recommendation, ...prev]);
       setShowForm(false);
-      setToTitle("");
-      setToId("");
       setMeaning("");
       setMsg(null);
     } catch (e) {
@@ -125,25 +120,13 @@ export default function FanRecommendations({ mediaId, mediaTitle, className = ""
       {showForm && (
         <div className={`${boxStyles.subCard} mt-4 grid gap-3 sm:grid-cols-1`}>
           <div className={boxStyles.mutedText}>
-            Recommend a <span className="font-bold text-[var(--color-cyan)]">{mediaTitle}</span> alternative to other fans.
+            Tell other fans why you recommend{" "}
+            <span className="font-bold text-[var(--color-cyan)]">{mediaTitle}</span>.
           </div>
-          <input
-            value={toTitle}
-            onChange={(e) => setToTitle(e.target.value)}
-            placeholder="Recommended title (e.g. A Silent Voice)"
-            className={boxStyles.field}
-          />
-          <input
-            value={toId}
-            onChange={(e) => setToId(e.target.value)}
-            placeholder="Recommended AniList media ID (numbers only)"
-            type="number"
-            className={boxStyles.field}
-          />
           <textarea
             value={meaning}
             onChange={(e) => setMeaning(e.target.value)}
-            placeholder="Why you'll like it (this is the heart of the rec)..."
+            placeholder="Why do you recommend it? (this is the heart of the rec)..."
             maxLength={500}
             rows={3}
             className={boxStyles.field}
@@ -166,7 +149,7 @@ export default function FanRecommendations({ mediaId, mediaTitle, className = ""
         </div>
       ) : recs.length === 0 ? (
         <div className={`${boxStyles.emptyState} mt-4`}>
-          No fan picks yet. Be the first to recommend something after{" "}
+          No fan picks yet. Be the first to recommend{" "}
           <span className="font-bold text-[var(--color-cyan)]">{mediaTitle}</span>!
         </div>
       ) : (

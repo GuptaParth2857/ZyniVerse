@@ -317,7 +317,10 @@ export default function AdBanner({
   };
 
   const ads = getAdsForLocation(placement, liveAds);
-  const ad = ads[0];
+  // Existing DB configs predate the interstitial slot. Fall back to the static
+  // 300×250 creative for that one slot only, so admin-disabled locations stay
+  // disabled everywhere else.
+  const ad = ads[0] ?? (placement === "interstitial" ? getAdsForLocation(placement)[0] : undefined);
 
   // Reserve a *constant* slot height before the network probe / live config
   // resolve, so the ad box can never pop in, collapse, or resize and shift

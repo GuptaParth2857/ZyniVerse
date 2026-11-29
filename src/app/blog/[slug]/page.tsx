@@ -7,13 +7,13 @@ interface Props {
   params: Promise<{ slug: string }>;
 }
 
-const BASE_URL = process.env.NEXT_PUBLIC_BASE_URL || "https://zyverse.in";
+const BASE_URL = process.env.NEXT_PUBLIC_SOCIAL_BASE_URL || "https://zyverse.in";
 
 // Empty `generateStaticParams` => no build-time prerender, but Next.js only
 // enables on-demand ISR for a dynamic segment when it exists. Without it the
 // route renders dynamically on every request (no-store self-fetch also forced
 // that; it now uses a time-based revalidate instead).
-export const revalidate = 604800;
+export const revalidate = 604800; // 7 days - capped to stay inside the ISR write budget
 
 export function generateStaticParams() {
   return [];
@@ -35,7 +35,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   try {
     const { slug } = await params;
     const res = await fetch(`${BASE_URL}/api/blog/${slug}`, {
-      next: { revalidate: 86400 },
+      next: { revalidate: 604800 /* 7d data cache - capped to stay inside the ISR write budget */ },
     });
 
     if (!res.ok) return FALLBACK_METADATA;
@@ -71,7 +71,7 @@ export default async function BlogPostPage({ params }: Props) {
   let definitivelyMissing = false;
   try {
     const res = await fetch(`${BASE_URL}/api/blog/${slug}`, {
-      next: { revalidate: 21600 },
+      next: { revalidate: 604800 /* 7d data cache - capped to stay inside the ISR write budget */ },
     });
     if (res.ok) {
       const data = await res.json();

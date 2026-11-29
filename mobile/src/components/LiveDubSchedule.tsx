@@ -13,7 +13,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { api } from '../services/api';
 import type { LiveDubAiring, LiveDubScheduleResponse } from '../types';
 import { colors, fontSize, spacing, borderRadius, themed } from '../theme';
-import { openSafeWebUrl } from '../utils/safeLinks';
+import { dubSearchTitle, type DubTitleRow } from '../utils/dub-title';
 import SafeImage from './SafeImage';
 import PressableScale from './PressableScale';
 import FadeInView from './FadeInView';
@@ -77,7 +77,7 @@ function CountdownPanel({ releaseAt, now, tint }: { releaseAt: string | null; no
         {state.live ? '● ONGOING RELEASE' : 'NEXT RELEASE IN'}
       </Text>
       {state.live ? (
-        <Text style={styles.liveText}>Available now on the source site</Text>
+        <Text style={styles.liveText}>Available now</Text>
       ) : (
         <View style={styles.countdownRow}>
           {state.parts.map((part) => (
@@ -118,13 +118,13 @@ function ListRow({
   index: number;
   now: number;
   tint: string;
-  onOpenTitle: (title: string) => void;
+  onOpenTitle: (row: DubTitleRow) => void;
 }) {
   return (
     <FadeInView delay={Math.min(index, 10) * 35} offset={8}>
       <PressableScale
         scaleTo={0.99}
-        onPress={() => onOpenTitle(item.title)}
+        onPress={() => onOpenTitle(item)}
         accessibilityLabel={`Open ${item.title}`}
         style={styles.listCard}
       >
@@ -132,6 +132,7 @@ function ListRow({
           <SafeImage
             uri={item.posterUrl}
             fallbackLabel={item.title}
+            lookupTitle={dubSearchTitle(item)}
             style={styles.listPoster}
             accessibilityLabel={item.title}
           />
@@ -168,20 +169,21 @@ function GridTile({
   width: number;
   now: number;
   tint: string;
-  onOpenTitle: (title: string) => void;
+  onOpenTitle: (row: DubTitleRow) => void;
 }) {
   const state = countdown(item.releaseAt, now);
   return (
     <FadeInView delay={Math.min(index, 10) * 35} offset={8}>
       <PressableScale
         scaleTo={0.96}
-        onPress={() => onOpenTitle(item.title)}
+        onPress={() => onOpenTitle(item)}
         accessibilityLabel={`Open ${item.title}`}
         style={[styles.gridCard, { width }]}
       >
         <SafeImage
           uri={item.posterUrl}
           fallbackLabel={item.title}
+          lookupTitle={dubSearchTitle(item)}
           style={styles.gridPoster}
           accessibilityLabel={item.title}
         />
@@ -238,9 +240,8 @@ function LiveSkeleton({ header }: { header?: React.ReactNode }) {
 }
 
 /**
- * Mirror of animedubhindi.link/schedule.php for the APK:
- * Ongoing + Upcoming, IST timing, 1-second countdown, list/grid views and a
- * 60-second refresh while this tab is visible.
+ * Dub release schedule for the APK: Ongoing + Upcoming, IST timing,
+ * 1-second countdown, list/grid views and a 60-second refresh while visible.
  */
 export default function LiveDubSchedule({
   tint,
@@ -249,7 +250,7 @@ export default function LiveDubSchedule({
 }: {
   tint: string;
   header?: React.ReactNode;
-  onOpenTitle: (title: string) => void;
+  onOpenTitle: (row: DubTitleRow) => void;
 }) {
   const insets = useSafeAreaInsets();
   const { width } = useWindowDimensions();
@@ -303,16 +304,9 @@ export default function LiveDubSchedule({
           <View style={[styles.istBadge, { borderColor: `${tint}66` }]}>
             <Text style={[styles.istText, { color: tint }]}>IST · INDIAN STANDARD TIME</Text>
           </View>
-          <TouchableOpacity
-            onPress={() => openSafeWebUrl(data?.sourceUrl || 'https://www.animedubhindi.link/schedule.php')}
-            accessibilityLabel="Open source schedule"
-          >
-            <Text style={[styles.sourceLink, { color: tint }]}>Source ↗</Text>
-          </TouchableOpacity>
         </View>
         <Text style={styles.introText}>
-          A live mirror of the Anime Dub Hindi schedule. Countdowns update every second and the
-          list refreshes automatically every minute.
+          Countdowns update every second and the list refreshes automatically every minute.
         </Text>
         <View style={styles.introMeta}>
           <Text style={styles.introMetaText}>{total} titles tracked</Text>
@@ -344,8 +338,6 @@ export default function LiveDubSchedule({
           </TouchableOpacity>
         ) : null}
       </View>
-
-      <AdBanner placement="dub-schedule" size="banner" />
 
       {!data ? null : (
         <>
@@ -412,13 +404,6 @@ export default function LiveDubSchedule({
           ) : (
             <Text style={styles.emptySection}>No upcoming releases announced.</Text>
           )}
-
-          <TouchableOpacity
-            style={styles.sourceFooter}
-            onPress={() => openSafeWebUrl(data.sourceUrl)}
-          >
-            <Text style={[styles.sourceFooterText, { color: tint }]}>View full schedule on source ↗</Text>
-          </TouchableOpacity>
         </>
       )}
     </>
@@ -446,6 +431,8 @@ export default function LiveDubSchedule({
     >
       {header}
       {content}
+      {/* Adsterra Sponsored Ad — after the schedule content. */}
+      <AdBanner placement="dub-schedule" size="banner" />
     </ScrollView>
   );
 }
@@ -474,10 +461,6 @@ const styles = themed(() => ({
     fontSize: 9.5,
     fontWeight: '900',
     letterSpacing: 0.8,
-  },
-  sourceLink: {
-    fontSize: fontSize.xs,
-    fontWeight: '800',
   },
   introText: {
     color: colors.textMuted,
@@ -739,19 +722,6 @@ const styles = themed(() => ({
     fontSize: fontSize.sm,
     textAlign: 'center',
     paddingVertical: spacing.lg,
-  },
-  sourceFooter: {
-    marginTop: spacing.lg,
-    marginBottom: spacing.md,
-    paddingVertical: spacing.md,
-    borderWidth: 1,
-    borderColor: colors.border,
-    borderRadius: borderRadius.md,
-    alignItems: 'center',
-  },
-  sourceFooterText: {
-    fontSize: fontSize.xs,
-    fontWeight: '800',
   },
   skeletonWrap: {
     padding: spacing.md,

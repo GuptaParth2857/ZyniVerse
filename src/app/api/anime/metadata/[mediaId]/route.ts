@@ -4,8 +4,8 @@ import { logError } from "@/lib/logger";
 // Jikan is slow/flaky and this route is hit on every anime detail view. Cache
 // the successful payload hard at the CDN (no ISR write) so repeat views never
 // invoke the function; a failed upstream gets a short TTL so it retries soon.
-const SUCCESS_CACHE = { "Cache-Control": "public, s-maxage=86400, stale-while-revalidate=604800" };
-const FAILURE_CACHE = { "Cache-Control": "public, s-maxage=300, stale-while-revalidate=600" };
+const SUCCESS_CACHE = { "Cache-Control": "public, s-maxage=604800, stale-while-revalidate=2592000" };
+const FAILURE_CACHE = { "Cache-Control": "public, s-maxage=300" };
 const UPSTREAM_TIMEOUT_MS = 8000;
 const USER_AGENT = "ZyniVerse/1.0 (https://zyverse.in)";
 

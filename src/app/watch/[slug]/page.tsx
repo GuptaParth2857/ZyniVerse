@@ -37,7 +37,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
     const media = await getAnimeDetailFull(mediaId);
     const title = bestTitle(media.title);
     
-    const baseUrl = process.env.NEXT_PUBLIC_BASE_URL || "https://zyverse.in";
+    const baseUrl = process.env.NEXT_PUBLIC_SOCIAL_BASE_URL || "https://zyverse.in";
     return {
       title: `Where to Watch ${title} in India — Streaming, Hindi Dub & More`,
       description: `Complete guide to watch ${title} in India. Find streaming platforms, Hindi dub availability, and where to watch legally.`,
@@ -170,9 +170,10 @@ export default async function WatchGuidePage({ params }: Props) {
                   <span className={`rounded-full px-2.5 py-0.5 text-[10px] font-bold ${
                     source.type === "free" ? "bg-green-500/20 text-green-400" :
                     source.type === "subscription" ? "bg-blue-500/20 text-blue-400" :
+                    source.type === "listing" ? "bg-violet-500/20 text-violet-400" :
                     "bg-yellow-500/20 text-yellow-400"
                   }`}>
-                    {source.type === "free" ? "FREE" : source.type === "subscription" ? "PAID" : "ADS"}
+                    {source.type === "free" ? "FREE" : source.type === "subscription" ? "PAID" : source.type === "listing" ? "LISTING" : "ADS"}
                   </span>
                 </a>
               ))}

@@ -16,9 +16,9 @@ import { FadeIn, StaggerGrid, StaggerItem } from "@/components/PageTransition";
 import NativeBannerAd from "@/components/NativeBannerAd";
 
 // 1 hour: catalogue changes are not minute-to-minute; lowers ISR churn.
-export const revalidate = 3600;
+export const revalidate = 604800; // 7 days - capped to stay inside the ISR write budget
 
-const BASE_URL = process.env.NEXT_PUBLIC_BASE_URL || "https://zyverse.in";
+const BASE_URL = process.env.NEXT_PUBLIC_SOCIAL_BASE_URL || "https://zyverse.in";
 
 export const metadata: Metadata = {
   title: "Hindi Dub Anime Library — Series, Movies & Weekly Schedule (2026)",

@@ -7,8 +7,8 @@ const USER_AGENT = "ZyniVerse/1.0 (https://zyverse.in)";
 // Jikan/Reddit are external and frequently slow or blocked for non-browser
 // agents. Cache the (often empty) result at the CDN so repeat page views don't
 // re-invoke this function, and always fail fast with a timeout + fallback.
-const OK_CACHE = { "Cache-Control": "public, s-maxage=21600, stale-while-revalidate=86400" };
-const FAIL_CACHE = { "Cache-Control": "public, s-maxage=300, stale-while-revalidate=600" };
+const OK_CACHE = { "Cache-Control": "public, s-maxage=604800, stale-while-revalidate=2592000" };
+const FAIL_CACHE = { "Cache-Control": "public, s-maxage=604800, stale-while-revalidate=2592000" };
 
 interface RedditChild {
   kind?: string;

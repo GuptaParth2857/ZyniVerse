@@ -15,7 +15,7 @@ import NativeBannerAd from "@/components/NativeBannerAd";
 export const revalidate = false;
 export const dynamicParams = false;
 
-const BASE_URL = process.env.NEXT_PUBLIC_BASE_URL || "https://zyverse.in";
+const BASE_URL = process.env.NEXT_PUBLIC_SOCIAL_BASE_URL || "https://zyverse.in";
 
 const CHANNEL_ORDER: DubChannel[] = [
   "Muse India (YouTube)",

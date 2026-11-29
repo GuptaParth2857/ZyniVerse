@@ -3,7 +3,6 @@ import {
   View,
   StyleSheet,
   Dimensions,
-  Linking,
   Animated,
   ActivityIndicator,
 } from 'react-native';
@@ -22,7 +21,8 @@ export type AdPlacement =
   | 'tv-guide'
   | 'dub-schedule'
   | 'discover-bottom'
-  | 'channels-bottom';
+  | 'channels-bottom'
+  | 'support';
 
 interface AdBannerProps {
   placement?: AdPlacement;
@@ -61,6 +61,20 @@ const AD_HOSTS = [
   'adsterra.network',
   'zyverse.in',
 ];
+
+/** Only ad infrastructure may replace the WebView's top frame. */
+function isAllowedAdTopFrame(url: string): boolean {
+  if (url === 'about:blank' || url.startsWith('data:')) return true;
+  try {
+    const parsed = new URL(url);
+    return (
+      parsed.protocol === 'https:' &&
+      AD_HOSTS.some((host) => parsed.hostname === host || parsed.hostname.endsWith(`.${host}`))
+    );
+  } catch {
+    return false;
+  }
+}
 
 function readyScript(size: 'banner' | 'medium' | 'native'): string {
   // Native ads inject markup into a container instead of an iframe. Checking
@@ -251,18 +265,10 @@ export default function AdBanner({
           renderError={() => <View />}
           onShouldStartLoadWithRequest={(request) => {
             const url = request.url || '';
-            if (url === 'about:blank' || url.startsWith('data:') || url.startsWith('https://')) {
-              // Ad networks load creatives from many rotating domains. Blocking
-              // every host outside a short list killed the ad iframe itself.
-              // Only top-level navigation should leave the WebView; subframes
-              // and script/image requests must always be allowed through.
-              if (request.isTopFrame === false) return true;
-              if (AD_HOSTS.some((host) => url.includes(host))) return true;
-              // An ad tap must leave the app, never navigate the WebView away.
-              Linking.openURL(url).catch(() => {});
-              return false;
-            }
-            return true;
+            // Ad creatives load from rotating domains inside subframes, but a
+            // tap must never navigate the top frame to another website.
+            if (request.isTopFrame === false) return true;
+            return isAllowedAdTopFrame(url);
           }}
         />
       ) : null}

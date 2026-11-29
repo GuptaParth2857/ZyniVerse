@@ -2,6 +2,12 @@ import { NextRequest, NextResponse } from "next/server";
 
 const CACHE = new Map<string, { data: unknown; ts: number }>();
 const CACHE_TTL = 30 * 60 * 1000;
+// MAL's scraped markup can change without notice. An empty/failed parse must
+// never sit in the CDN for a week, otherwise the page shows fake zeroes.
+const CACHE_HEADERS = {
+  "Cache-Control": "public, s-maxage=604800, stale-while-revalidate=2592000",
+};
+const SHORT_CACHE_HEADERS = { "Cache-Control": "public, s-maxage=300" };
 
 interface EpisodeData {
   episode: number;
@@ -85,7 +91,10 @@ export async function GET(
   const cacheKey = `mal-episodes-${malId}`;
   const cached = CACHE.get(cacheKey);
   if (cached && Date.now() - cached.ts < CACHE_TTL) {
-    return NextResponse.json(cached.data, { headers: { "Cache-Control": "public, s-maxage=300, stale-while-revalidate=600" } });
+    const cachedData = cached.data as { available?: boolean };
+    return NextResponse.json(cached.data, {
+      headers: cachedData.available === false ? SHORT_CACHE_HEADERS : CACHE_HEADERS,
+    });
   }
 
   try {
@@ -96,16 +105,22 @@ export async function GET(
       : 0;
     const totalReplies = episodes.reduce((s, e) => s + e.replies, 0);
 
+    const available = episodes.length > 0;
     const result = {
       episodes,
       totalEpisodes: episodes.length,
       ratedCount: rated.length,
       averageScore: avgScore,
       totalReplies,
+      // Explicitly tell the UI that zero rows means "source unavailable",
+      // not "this anime has no episode ratings".
+      available,
     };
 
     CACHE.set(cacheKey, { data: result, ts: Date.now() });
-    return NextResponse.json(result, { headers: { "Cache-Control": "public, s-maxage=300, stale-while-revalidate=600" } });
+    return NextResponse.json(result, {
+      headers: available ? CACHE_HEADERS : SHORT_CACHE_HEADERS,
+    });
   } catch (_error) {
     return NextResponse.json(
       { error: "Failed to fetch episode data from MAL" },

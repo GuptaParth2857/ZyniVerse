@@ -1,6 +1,6 @@
 export interface AdPlacement {
   id: string;
-  type: "native" | "banner" | "sidebar" | "in-content" | "footer" | "socialbar";
+  type: "native" | "banner" | "sidebar" | "in-content" | "footer" | "socialbar" | "interstitial";
   network: "adsterra" | "adsense" | "direct";
   code: string;
   location: string;
@@ -16,15 +16,13 @@ export interface AdPlacement {
 //  728×90   →  iframe-sync  →  shown as leaderboard banner
 //  NativeBanner → native-async → shown between content blocks
 //  SocialBar    → socialbar-sync → sitewide floating widget
+//  Interstitial → iframe-sync   → frequency-capped 5s modal (web mirror of the APK)
 //
-export const PLACEMENTS: AdPlacement[] = [
-  // ── 300×250 Medium Rectangle (sidebar / in-content) ───────────────────
-  {
-    id: "adsterra-300x250",
-    type: "sidebar",
-    network: "adsterra",
-    renderMode: "iframe-sync",
-    code: `<script>
+// The 300×250 creative is reused for the interstitial until a dedicated
+// Adsterra Popunder/Interstitial key is added in the dashboard. Each iframe-sync
+// slot gets its own sandboxed document, so the shared `atOptions` key cannot
+// leak between the sidebar and the modal.
+const RECTANGLE_300X250_CODE = `<script>
   atOptions = {
     'key' : '72dd20ad744b4f992e4e2121cfa47172',
     'format' : 'iframe',
@@ -33,7 +31,16 @@ export const PLACEMENTS: AdPlacement[] = [
     'params' : {}
   };
 </script>
-<script src="https://bauval.org/22/72dd20ad744b4f992e4e2121cfa47172"></script>`,
+<script src="https://bauval.org/22/72dd20ad744b4f992e4e2121cfa47172"></script>`;
+
+export const PLACEMENTS: AdPlacement[] = [
+  // ── 300×250 Medium Rectangle (sidebar / in-content) ───────────────────
+  {
+    id: "adsterra-300x250",
+    type: "sidebar",
+    network: "adsterra",
+    renderMode: "iframe-sync",
+    code: RECTANGLE_300X250_CODE,
     location: "sidebar",        // matches: sidebar, manga, wiki, search, anime-detail
     isActive: true,
     dimensions: { width: 300, height: 250 },
@@ -78,6 +85,17 @@ export const PLACEMENTS: AdPlacement[] = [
     code: `<script data-cfasync="false" src="https://bauval.org/14/798846c18dea1cf9f50c54e73acf1380"></script>`,
     location: "global",
     isActive: true,
+  },
+  // ── Interstitial modal (sitewide, strictly frequency-capped) ────────────
+  {
+    id: "adsterra-interstitial",
+    type: "interstitial",
+    network: "adsterra",
+    renderMode: "iframe-sync",
+    code: RECTANGLE_300X250_CODE,
+    location: "interstitial",
+    isActive: true,
+    dimensions: { width: 300, height: 250 },
   },
 ];
 

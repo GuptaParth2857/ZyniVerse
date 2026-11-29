@@ -4,7 +4,7 @@ import { bestTitle, getAiringSchedule, type AiringScheduleEntry } from "@/lib/an
 import { DAY_MS, startOfWeekIST } from "@/lib/ist";
 import ScheduleBoard from "./ScheduleBoard";
 
-const BASE_URL = process.env.NEXT_PUBLIC_BASE_URL || "https://zyverse.in";
+const BASE_URL = process.env.NEXT_PUBLIC_SOCIAL_BASE_URL || "https://zyverse.in";
 const SITE_NAME = "ZyniVerse";
 
 export const metadata: Metadata = {
@@ -45,7 +45,7 @@ export const metadata: Metadata = {
 // rate-limit response was baked into the page for a whole week. 15 min is still
 // cheap (96 renders/day) and lets a recovered upstream heal the page quickly.
 // 1 hour: balance schedule freshness with ISR/function pressure.
-export const revalidate = 3600;
+export const revalidate = 604800; // 7 days - capped to stay inside the ISR write budget
 
 /** Schedule-specific structured data so the board can win rich results. */
 function buildScheduleJsonLd(schedule: AiringScheduleEntry[]) {

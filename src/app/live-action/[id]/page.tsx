@@ -4,10 +4,10 @@ import { getAllLiveAction } from "@/lib/live-action-data";
 import { LIVE_ACTION_ANIME } from "@/lib/live-action-anime";
 import LiveActionDetailClient from "./detail-client";
 
-const BASE_URL = process.env.NEXT_PUBLIC_BASE_URL || "https://zyverse.in";
+const BASE_URL = process.env.NEXT_PUBLIC_SOCIAL_BASE_URL || "https://zyverse.in";
 
 // Live-action catalog metadata changes slowly; weekly is enough.
-export const revalidate = 604800;
+export const revalidate = 604800; // 7 days - capped to stay inside the ISR write budget
 
 export async function generateMetadata({ params }: { params: Promise<{ id: string }> }): Promise<Metadata> {
   const { id } = await params;

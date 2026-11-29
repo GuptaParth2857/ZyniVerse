@@ -7,7 +7,17 @@ const TITLE = "ZyniVerse";
 const LETTERS = Array.from(TITLE);
 const AUTO_HIDE_MS = 2550;
 const EXIT_MS = 520;
+const MOBILE_AUTO_HIDE_MS = 1450;
+const MOBILE_EXIT_MS = 320;
 const REDUCED_HIDE_MS = 380;
+
+/**
+ * One intro per document, even if the root layout remounts. Verification calls
+ * `router.refresh()`, which can remount this client component; without this
+ * guard the splash plays again on top of the page the user just reached. A real
+ * reload re-evaluates the module, so a fresh page load still gets the intro.
+ */
+let splashConsumedThisDocument = false;
 
 // Critical first-paint styles. In dev, the stylesheet can arrive after the
 // server HTML; these keep the overlay opaque and above the page until CSS lands.
@@ -28,37 +38,68 @@ const CRITICAL_STYLE: CSSProperties = {
  * Full-site opening screen.
  *
  * This stays in the server-rendered tree (via the root layout) so the first
- * paint is branded. There is deliberately no localStorage gate: the intro is
- * tied to a full document load, so it returns on every fresh open/refresh but
- * never interrupts client-side route transitions.
+ * paint is branded. The intro is tied to a full document load and never
+ * interrupts client-side route transitions. When the human check is needed,
+ * the pre-hydration gate bootstrap hides the splash so the two overlays do not
+ * play one after the other.
  */
 export default function SplashScreen() {
   const [mounted, setMounted] = useState(true);
   const [leaving, setLeaving] = useState(false);
+  const autoTimer = useRef<number | null>(null);
   const exitTimer = useRef<number | null>(null);
+  const hideMs = useRef(AUTO_HIDE_MS);
+  const exitMs = useRef(EXIT_MS);
 
-  const dismiss = useCallback(() => {
-    setLeaving(true);
-    if (exitTimer.current === null) {
-      exitTimer.current = window.setTimeout(() => setMounted(false), EXIT_MS);
+  const finish = useCallback((withExit: boolean) => {
+    if (autoTimer.current !== null) {
+      window.clearTimeout(autoTimer.current);
+      autoTimer.current = null;
     }
+    if (!withExit) {
+      // The CSS lifecycle has already faded the overlay out. Do not add the
+      // exit class here: it restarts the animation from opacity 1 and makes
+      // the same splash flash again for the exit duration.
+      setMounted(false);
+      return;
+    }
+    if (exitTimer.current !== null) return;
+    setLeaving(true);
+    exitTimer.current = window.setTimeout(() => setMounted(false), exitMs.current);
   }, []);
 
   useEffect(() => {
+    // The gate bootstrap runs before first paint. Skip the intro immediately
+    // when it is present so the user never sees splash → popup back to back.
+    // Mark it consumed even while skipping: a verify-triggered refresh in the
+    // same document must not replay it afterwards.
+    if (
+      document.documentElement.hasAttribute("data-zyni-human-gate") ||
+      splashConsumedThisDocument
+    ) {
+      splashConsumedThisDocument = true;
+      // eslint-disable-next-line react-hooks/set-state-in-effect
+      setMounted(false);
+      return;
+    }
+    splashConsumedThisDocument = true;
     const reduceMotion = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false;
-    const timer = window.setTimeout(dismiss, reduceMotion ? REDUCED_HIDE_MS : AUTO_HIDE_MS);
+    const compact = window.matchMedia?.("(max-width: 640px)").matches ?? false;
+    hideMs.current = reduceMotion ? REDUCED_HIDE_MS : compact ? MOBILE_AUTO_HIDE_MS : AUTO_HIDE_MS;
+    exitMs.current = reduceMotion ? 180 : compact ? MOBILE_EXIT_MS : EXIT_MS;
+    autoTimer.current = window.setTimeout(() => finish(false), hideMs.current);
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape" || event.key === "Enter" || event.key === " ") dismiss();
+      if (event.key === "Escape" || event.key === "Enter" || event.key === " ") finish(true);
     };
     window.addEventListener("keydown", onKeyDown);
     return () => {
-      window.clearTimeout(timer);
+      if (autoTimer.current !== null) window.clearTimeout(autoTimer.current);
       window.removeEventListener("keydown", onKeyDown);
     };
-  }, [dismiss]);
+  }, [finish]);
 
   useEffect(() => {
-    if (!mounted) return;
+    if (!mounted || document.documentElement.hasAttribute("data-zyni-human-gate")) return;
     const previous = document.body.style.overflow;
     document.body.style.overflow = "hidden";
     return () => {
@@ -67,6 +108,7 @@ export default function SplashScreen() {
   }, [mounted]);
 
   useEffect(() => () => {
+    if (autoTimer.current !== null) window.clearTimeout(autoTimer.current);
     if (exitTimer.current !== null) window.clearTimeout(exitTimer.current);
   }, []);
 
@@ -81,7 +123,7 @@ export default function SplashScreen() {
         type="button"
         className="zv-splash__dismiss"
         aria-label="Skip opening animation"
-        onClick={dismiss}
+        onClick={() => finish(true)}
       />
 
       <div className="zv-splash__scene" aria-hidden="true">
@@ -93,7 +135,8 @@ export default function SplashScreen() {
         <span className="zv-splash__blade zv-splash__blade--b" />
 
         <div className="zv-splash__core">
-          <div className="zv-splash__logo">
+          {/* Kept opaque before CSS lands so the brand is visible on first paint. */}
+          <div className="zv-splash__logo" style={{ opacity: 1 }}>
             <span className="zv-splash__halo" />
             <span className="zv-splash__ring" />
             <Image

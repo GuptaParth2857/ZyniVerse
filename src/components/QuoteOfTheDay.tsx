@@ -2,18 +2,22 @@
 
 import { useState, useEffect } from "react";
 import Link from "next/link";
+import { fetchJson } from "@/lib/safe-json";
+import { useVerifiedRetry } from "@/lib/useVerifiedRetry";
 import type { VoiceLine } from "@/lib/voice-lines";
 import styles from "./QuoteOfTheDay.module.css";
 
 export default function QuoteOfTheDay() {
   const [line, setLine] = useState<VoiceLine | null>(null);
+  const verifiedAt = useVerifiedRetry();
 
   useEffect(() => {
-    fetch("/api/voice-lines/daily")
-      .then((r) => r.json())
-      .then((d) => setLine(d.line))
+    let alive = true;
+    fetchJson<{ line?: VoiceLine }>("/api/voice-lines/daily")
+      .then((d) => { if (alive) setLine(d.line ?? null); })
       .catch(() => {});
-  }, []);
+    return () => { alive = false; };
+  }, [verifiedAt]);
 
   if (!line) {
     return (

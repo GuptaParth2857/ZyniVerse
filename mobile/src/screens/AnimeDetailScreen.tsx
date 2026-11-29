@@ -1,41 +1,120 @@
-import React, { useState, useEffect, useCallback, useMemo } from 'react';
+import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import {
   View,
   Text,
   ScrollView,
-  TouchableOpacity,
   StyleSheet,
   Dimensions,
   TextInput,
   ActivityIndicator,
   Alert,
+  Animated,
+  Easing,
+  Modal,
+  Linking,
+  type StyleProp,
+  type ViewStyle,
 } from 'react-native';
+import { WebView } from 'react-native-webview';
 import { useRoute, useNavigation } from '@react-navigation/native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useTabBarMetrics } from '../hooks/useTabBarHeight';
 import { colors, themed, spacing, fontSize, borderRadius } from '../theme';
+import { alpha } from '../theme/cinematic';
+import AmbientGlow from '../components/cinematic/AmbientGlow';
 import { useTheme } from '../hooks/useTheme';
+import { useReducedMotion } from '../hooks/useReducedMotion';
 import { useAnime } from '../hooks/useAnime';
+import FadeInView from '../components/FadeInView';
+import PressableScale from '../components/PressableScale';
 import LoadingSpinner from '../components/LoadingSpinner';
 import ErrorView from '../components/ErrorView';
 import FillerProgress from '../components/FillerProgress';
 import SafeImage from '../components/SafeImage';
 import AdBanner from '../components/AdBanner';
 import { formatScore, getScoreColor, LIST_STATUS_LABEL } from '../utils/helpers';
-import { openSafeWebUrl, openTrustedExternalUrl, platformLabelForUrl, trustedExternalUrl } from '../utils/safeLinks';
-import { api, getCurrentUser, StreamingLink } from '../services/api';
+import { api, getCurrentUser } from '../services/api';
 import {
   Anime,
+  AnimeDate,
+  AnimeDubStatusResponse,
   CharacterEdge,
-  DubStatus,
   FillerData,
+  IndianDubRole,
+  ListStatus,
   ReviewItem,
   WatchlistItem,
 } from '../types';
 import { DubLanguage, getPreferredDubLanguage } from '../services/prefs';
+import { maybePromptForReview } from '../services/reviewPrompt';
+import { shareAnime } from '../services/share';
 
 const SCREEN_WIDTH = Dimensions.get('window').width;
 
-const STATUS_OPTIONS = ['CURRENT', 'COMPLETED', 'PLANNING', 'PAUSED', 'DROPPED', 'REWATCHING'];
+const STATUS_OPTIONS: ListStatus[] = ['CURRENT', 'COMPLETED', 'PLANNING', 'PAUSED', 'DROPPED', 'REWATCHING'];
+
+const DUB_LANGUAGE_KEYS = [
+  'English',
+  'Hindi',
+  'Tamil',
+  'Telugu',
+  'Malayalam',
+  'Bengali',
+] as const;
+
+type DubLanguageLabel = (typeof DUB_LANGUAGE_KEYS)[number];
+
+const DUB_LANGUAGE_COLORS: Record<DubLanguageLabel, string> = {
+  English: '#22d3ee',
+  Hindi: '#f97316',
+  Tamil: '#dc2626',
+  Telugu: '#2563eb',
+  Malayalam: '#14b8a6',
+  Bengali: '#a3e635',
+};
+
+/** Local brand marks for streaming platforms — no remote logo fetch or API call. */
+const WATCH_BRANDS: { match: RegExp; mark: string; color: string }[] = [
+  { match: /youtube/i, mark: '▶', color: '#ff0033' },
+  { match: /netflix/i, mark: 'N', color: '#e50914' },
+  { match: /prime|amazon/i, mark: 'prime', color: '#00a8e1' },
+  { match: /disney|hotstar|jio/i, mark: 'D+', color: '#1f80e0' },
+  { match: /crunchyroll/i, mark: 'CR', color: '#f47521' },
+  { match: /hulu/i, mark: 'h', color: '#1ce783' },
+  { match: /sony.?liv|liv/i, mark: 'LIV', color: '#7c3aed' },
+  { match: /zee5|zee/i, mark: 'Z5', color: '#8b5cf6' },
+  { match: /viu/i, mark: 'V', color: '#e60012' },
+  { match: /tubi/i, mark: 'T', color: '#f6871f' },
+  { match: /iqiyi/i, mark: 'iQ', color: '#00b837' },
+  { match: /bilibili/i, mark: 'b', color: '#fb7299' },
+  { match: /mubi/i, mark: 'M', color: '#e60000' },
+  { match: /kocowa/i, mark: 'K', color: '#ff2d55' },
+  { match: /muse/i, mark: 'M', color: '#ff4d78' },
+];
+
+function watchBrand(site: string) {
+  const name = site.trim() || 'Watch';
+  const match = WATCH_BRANDS.find((brand) => brand.match.test(name));
+  if (match) return { ...match, name };
+  return { mark: name.charAt(0).toUpperCase() || '▶', color: '', name };
+}
+
+function dateLabel(value?: AnimeDate | null): string {
+  if (!value?.year) return '—';
+  // Missing month/day stay missing. Never invent 01 just to fill a format.
+  const day = value.day ? `${String(value.day).padStart(2, '0')}/` : '';
+  const month = value.month ? `${String(value.month).padStart(2, '0')}/` : '';
+  return `${day}${month}${value.year}`;
+}
+
+function mediaTitle(media?: Pick<Anime, 'title'> | null): string {
+  return media?.title?.english || media?.title?.romaji || media?.title?.userPreferred || 'Untitled';
+}
+
+function titleCase(value?: string | null): string {
+  const text = (value || '').replace(/_/g, ' ').trim().toLowerCase();
+  if (!text) return 'Unknown';
+  return text.charAt(0).toUpperCase() + text.slice(1);
+}
 
 function cleanDescription(html?: string | null): string {
   if (!html) return '';
@@ -50,29 +129,275 @@ function cleanDescription(html?: string | null): string {
     .trim();
 }
 
+function httpsLink(value?: string | null): string | null {
+  if (!value || typeof value !== 'string') return null;
+  const raw = value.trim();
+  if (!/^https:\/\//i.test(raw)) return null;
+  try {
+    const parsed = new URL(raw);
+    return parsed.protocol === 'https:' ? raw : null;
+  } catch {
+    return null;
+  }
+}
+
+function Section({
+  title,
+  accent,
+  delay = 0,
+  accessory,
+  children,
+}: {
+  title: string;
+  accent: string;
+  delay?: number;
+  accessory?: React.ReactNode;
+  children: React.ReactNode;
+}) {
+  const sweep = useRef(new Animated.Value(0)).current;
+  const reducedMotion = useReducedMotion();
+
+  useEffect(() => {
+    if (reducedMotion) {
+      sweep.setValue(0);
+      return;
+    }
+    const loop = Animated.loop(
+      Animated.timing(sweep, {
+        toValue: 1,
+        duration: 3200,
+        easing: Easing.linear,
+        useNativeDriver: true,
+      })
+    );
+    loop.start();
+    return () => loop.stop();
+  }, [reducedMotion, sweep]);
+
+  const translateX = sweep.interpolate({
+    inputRange: [0, 1],
+    outputRange: [-SCREEN_WIDTH, SCREEN_WIDTH],
+  });
+
+  return (
+    <FadeInView delay={delay} style={styles.section}>
+      <Animated.View style={[styles.sectionPanel, { borderColor: alpha(accent, 0.22) }]}>
+        <Animated.View
+          pointerEvents="none"
+          style={[
+            styles.sectionSweep,
+            { backgroundColor: alpha(accent, 0.08), transform: [{ translateX }] },
+          ]}
+        />
+        <View pointerEvents="none" style={[styles.sectionHairline, { backgroundColor: alpha(accent, 0.5) }]} />
+        <View style={styles.sectionPanelInner}>
+          <View style={styles.sectionHeaderRow}>
+            <View style={styles.sectionTitleCluster}>
+              <View style={[styles.sectionAccent, { backgroundColor: accent }]} />
+              <Text style={styles.sectionTitle}>{title}</Text>
+            </View>
+            {accessory}
+          </View>
+          <View style={styles.sectionBody}>{children}</View>
+        </View>
+      </Animated.View>
+    </FadeInView>
+  );
+}
+
+/** Soft neon frame for featured cards; completely still under reduce-motion. */
+function GlowFrame({
+  active,
+  color,
+  style,
+  children,
+}: {
+  active?: boolean;
+  color: string;
+  style?: StyleProp<ViewStyle>;
+  children: React.ReactNode;
+}) {
+  const pulse = useRef(new Animated.Value(0)).current;
+  const reducedMotion = useReducedMotion();
+
+  useEffect(() => {
+    if (!active || reducedMotion) {
+      pulse.setValue(reducedMotion ? 0.5 : 0);
+      return;
+    }
+    const loop = Animated.loop(
+      Animated.sequence([
+        Animated.timing(pulse, { toValue: 1, duration: 1400, useNativeDriver: false }),
+        Animated.timing(pulse, { toValue: 0, duration: 1400, useNativeDriver: false }),
+      ])
+    );
+    loop.start();
+    return () => loop.stop();
+  }, [active, pulse, reducedMotion]);
+
+  return (
+    <Animated.View
+      style={[
+        style,
+        {
+          shadowColor: color,
+          shadowOpacity: active ? pulse.interpolate({ inputRange: [0, 1], outputRange: [0.12, 0.5] }) : 0,
+          shadowRadius: 14,
+          elevation: active ? 8 : 0,
+        },
+      ]}
+    >
+      {children}
+    </Animated.View>
+  );
+}
+
+function MediaPosterCard({
+  media,
+  accent,
+  featured,
+  rank,
+  onPress,
+}: {
+  media: Anime;
+  accent: string;
+  featured?: boolean;
+  rank?: string;
+  onPress: () => void;
+}) {
+  const cardTitle = mediaTitle(media);
+  const posterUri = media.coverImage?.large || media.coverImage?.medium || media.coverImage?.extraLarge;
+  const score = media.averageScore || media.meanScore || 0;
+  return (
+    <GlowFrame active={featured} color={accent} style={styles.mediaGlow}>
+      <PressableScale
+        style={[styles.mediaCard, featured && styles.mediaCardFeatured]}
+        onPress={onPress}
+        accessibilityLabel={`Open ${cardTitle}`}
+      >
+        <SafeImage
+          uri={posterUri}
+          fallbackLabel={cardTitle}
+          style={styles.mediaPoster}
+          accessibilityLabel={cardTitle}
+        />
+        {score > 0 ? (
+          <View style={[styles.mediaScoreBadge, { backgroundColor: getScoreColor(score) }]}>
+            <Text style={styles.mediaScoreText}>★ {Math.round(score / 10)}</Text>
+          </View>
+        ) : null}
+        {rank ? <View style={[styles.mediaRankBadge, { backgroundColor: accent }]}><Text style={styles.mediaRankText}>{rank}</Text></View> : null}
+        <Text style={styles.mediaName} numberOfLines={2}>{cardTitle}</Text>
+        <Text style={styles.mediaMeta} numberOfLines={1}>
+          {[media.format?.replace(/_/g, ' '), media.episodes ? `${media.episodes} eps` : null]
+            .filter(Boolean)
+            .join(' · ') || 'View details'}
+        </Text>
+      </PressableScale>
+    </GlowFrame>
+  );
+}
+
+function PersonCard({
+  name,
+  subtitle,
+  image,
+  accent,
+  badge,
+  onPress,
+}: {
+  name: string;
+  subtitle?: string | null;
+  image?: string | null;
+  accent: string;
+  badge?: string | null;
+  onPress?: () => void;
+}) {
+  return (
+    <PressableScale style={styles.personCard} onPress={onPress} accessibilityLabel={name} disabled={!onPress}>
+      <SafeImage uri={image} fallbackLabel={name} style={[styles.personImage, { borderColor: `${accent}66` }]} />
+      {badge ? (
+        <View style={[styles.personBadge, { backgroundColor: accent }]}>
+          <Text style={styles.personBadgeText}>{badge}</Text>
+        </View>
+      ) : null}
+      <Text style={styles.personName} numberOfLines={2}>{name}</Text>
+      {subtitle ? <Text style={styles.personSubtitle} numberOfLines={2}>{subtitle}</Text> : null}
+    </PressableScale>
+  );
+}
+
+function DistributionBar({
+  label,
+  value,
+  max,
+  color,
+  detail,
+}: {
+  label: string;
+  value: number;
+  max: number;
+  color: string;
+  detail?: string | null;
+}) {
+  const reducedMotion = useReducedMotion();
+  const width = useRef(new Animated.Value(0)).current;
+  const pct = max > 0 ? Math.max(3, Math.round((value / max) * 100)) : 0;
+
+  useEffect(() => {
+    if (reducedMotion) {
+      width.setValue(pct);
+      return;
+    }
+    Animated.timing(width, { toValue: pct, duration: 650, useNativeDriver: false }).start();
+  }, [pct, reducedMotion, width]);
+
+  return (
+    <View style={styles.distRow}>
+      <Text style={styles.distLabel}>{label}</Text>
+      <View style={styles.distTrack}>
+        <Animated.View
+          style={[
+            styles.distFill,
+            {
+              backgroundColor: color,
+              width: width.interpolate({ inputRange: [0, 100], outputRange: ['0%', '100%'] }),
+            },
+          ]}
+        />
+      </View>
+      <Text style={styles.distValue}>{detail || value.toLocaleString()}</Text>
+    </View>
+  );
+}
+
 function DubRow({
   label,
   available,
+  pending,
   color,
   preferred,
 }: {
   label: string;
   available: boolean;
+  pending: boolean;
   color: string;
   preferred: boolean;
 }) {
+  const state = pending ? 'soon' : available ? '✓' : '✕';
+  const active = pending || available;
   return (
     <View
       style={[
         styles.dubBadge,
         {
-          borderColor: available ? color : colors.border,
+          borderColor: active ? color : colors.border,
           backgroundColor: preferred && available ? `${color}22` : 'transparent',
         },
       ]}
     >
-      <Text style={[styles.dubText, { color: available ? color : colors.textDim }]}>
-        {label} {available ? '✓' : '✕'}
+      <Text style={[styles.dubText, { color: active ? color : colors.textDim }]}>
+        {label} {state}
         {preferred && available ? ' · preferred' : ''}
       </Text>
     </View>
@@ -82,22 +407,25 @@ function DubRow({
 export default function AnimeDetailScreen() {
   const route = useRoute<any>();
   const navigation = useNavigation<any>();
-  const insets = useSafeAreaInsets();
+  const { tabBarHeight } = useTabBarMetrics();
   const { colors, isLaunch } = useTheme();
   const primaryAccent = isLaunch ? '#22d3ee' : colors.primary;
   const id: number = route.params?.id;
   const { data: anime, loading, error, refetch } = useAnime(id);
+  const reducedMotion = useReducedMotion();
 
   const [loggedIn, setLoggedIn] = useState(false);
   const [entry, setEntry] = useState<WatchlistItem | null>(null);
   const [listBusy, setListBusy] = useState(false);
   const [characters, setCharacters] = useState<CharacterEdge[]>([]);
-  const [recs, setRecs] = useState<Anime[]>([]);
-  const [dub, setDub] = useState<DubStatus | null>(null);
+  const [languageStatus, setLanguageStatus] = useState<AnimeDubStatusResponse | null>(null);
   const [filler, setFiller] = useState<FillerData | null>(null);
   const [reviews, setReviews] = useState<ReviewItem[]>([]);
   const [preferredDub, setPreferredDub] = useState<DubLanguage | null>(null);
-  const [streamingLinks, setStreamingLinks] = useState<StreamingLink[]>([]);
+  const [dubCast, setDubCast] = useState<IndianDubRole[]>([]);
+  const [liked, setLiked] = useState(false);
+  const [likeBusy, setLikeBusy] = useState(false);
+  const [trailerVisible, setTrailerVisible] = useState(false);
 
   const [reviewRating, setReviewRating] = useState(8);
   const [reviewComment, setReviewComment] = useState('');
@@ -138,57 +466,47 @@ export default function AnimeDetailScreen() {
     getPreferredDubLanguage().then(setPreferredDub).catch(() => {});
   }, [loadEntry]);
 
+  // Real like/follow state from the shared follow records.
+  useEffect(() => {
+    if (!loggedIn) {
+      setLiked(false);
+      return;
+    }
+    api.anime.followIds().then((ids) => setLiked(ids.includes(id))).catch(() => {});
+  }, [id, loggedIn]);
+
   useEffect(() => {
     api.characters(id, 1).then((res) => setCharacters(res.edges.slice(0, 18))).catch(() => {});
     api.reviews.list(id).then(setReviews).catch(() => {});
+    api.anime.dubCast(id).then(setDubCast).catch(() => setDubCast([]));
   }, [id]);
 
   useEffect(() => {
     if (!anime) return;
-    // Pass every identifier we know so the shared API can try strict AniList
-    // id, then MAL id, then normalised title/alias matching.
+    // Pass every identifier we know so the shared API can try strict ids,
+    // then alternate ids, then normalised title/alias matching.
     api.filler
       .get({ anilistId: id, malId, title, aliases: fillerAliases })
       .then(setFiller)
       .catch(() => setFiller(null));
   }, [id, anime, title, malId, fillerAliases]);
 
-  // Genre-based recommendations once the anime (and its genres) load.
-  useEffect(() => {
-    const genre = anime?.genres?.[0];
-    if (!genre) return;
-    api
-      .recommendations(genre, 12)
-      .then((list) => setRecs(list.filter((a) => a.id !== id).slice(0, 12)))
-      .catch(() => setRecs([]));
-  }, [anime?.genres?.[0], id]);
-
-  // Dub availability is keyed by MyAnimeList id.
-  useEffect(() => {
-    if (!malId) {
-      setDub(null);
-      return;
-    }
-    api.dubStatus.get(malId).then(setDub).catch(() => setDub(null));
-  }, [malId]);
-
-  // AniList direct links are best; fall back to official platform searches.
+  // One public status check gives verified dub languages and a separate
+  // coming-soon list. No generic subtitle-status endpoint exists, so none is
+  // invented here.
   useEffect(() => {
     if (!anime) return;
-    const direct = (anime.streamingEpisodes || [])
-      .map((ep) => trustedExternalUrl(ep.url))
-      .filter(Boolean) as string[];
-    if (direct.length > 0) {
-      setStreamingLinks([]);
+    if (!malId) {
+      setLanguageStatus(null);
       return;
     }
-    api.streaming
-      .links(id, title)
-      .then((links) => setStreamingLinks(links.slice(0, 8)))
-      .catch(() => setStreamingLinks([]));
-  }, [anime, id, title]);
+    api.dubStatus
+      .check({ malId, anilistId: id, titles: fillerAliases.slice(0, 3) })
+      .then(setLanguageStatus)
+      .catch(() => setLanguageStatus(null));
+  }, [anime, id, malId, fillerAliases]);
 
-  const setStatus = async (status: string) => {
+  const setStatus = async (status: ListStatus) => {
     if (!loggedIn) {
       navigation.navigate('Login');
       return;
@@ -203,7 +521,17 @@ export default function AnimeDetailScreen() {
         mediaTitle: title,
         mediaImage: poster || undefined,
       });
-      await loadEntry();
+      // Keep the local row optimistic instead of re-fetching the whole list —
+      // the old full reload made every chip tap feel slow.
+      setEntry((current) => ({
+        mediaId: id,
+        type: anime?.type === 'MANGA' ? 'MANGA' : 'ANIME',
+        status,
+        progress: current?.progress || 0,
+        total: current?.total || totalEpisodes,
+        score: current?.score ?? null,
+      }));
+      void maybePromptForReview('list');
     } catch (e: any) {
       Alert.alert('Could not update list', e?.message || 'Please try again.');
     } finally {
@@ -246,7 +574,7 @@ export default function AnimeDetailScreen() {
           totalEpisodes: max || undefined,
         });
       }
-      await loadEntry();
+      if (delta > 0) void maybePromptForReview('progress');
     } catch (e: any) {
       setEntry(previous);
       Alert.alert('Could not update progress', e?.message || 'Please try again.');
@@ -264,11 +592,32 @@ export default function AnimeDetailScreen() {
     setListBusy(true);
     try {
       await api.watchlist.rate(id, score, anime?.type === 'MANGA' ? 'MANGA' : 'ANIME');
-      await loadEntry();
+      setEntry((current) => (current ? { ...current, score } : current));
+      void maybePromptForReview('rate');
     } catch (e: any) {
       Alert.alert('Could not rate', e?.message || 'Please try again.');
     } finally {
       setListBusy(false);
+    }
+  };
+
+  const toggleLike = async () => {
+    if (!loggedIn) {
+      navigation.navigate('Login');
+      return;
+    }
+    if (likeBusy) return;
+    const next = !liked;
+    setLiked(next);
+    setLikeBusy(true);
+    try {
+      const confirmed = await api.anime.setFollow(id, next);
+      setLiked(confirmed);
+    } catch (e: any) {
+      setLiked(!next);
+      Alert.alert('Could not update like', e?.message || 'Please try again.');
+    } finally {
+      setLikeBusy(false);
     }
   };
 
@@ -298,24 +647,190 @@ export default function AnimeDetailScreen() {
     }
   };
 
-  const openTrailer = async () => {
-    if (!anime) return;
-    const site = (anime.trailer?.site || '').toLowerCase();
-    const trailerId = anime.trailer?.id;
-    if (site === 'youtube' && trailerId) {
-      const opened = await openTrustedExternalUrl(`https://www.youtube.com/watch?v=${trailerId}`);
-      if (opened) return;
-    }
-    Alert.alert('Trailer', 'An official trailer link is not available yet.');
-  };
-
   const description = useMemo(() => cleanDescription(anime?.description), [anime?.description]);
 
   const studios = useMemo(() => {
     if (!anime?.studios) return [];
-    if (Array.isArray(anime.studios)) return anime.studios.map((s) => s.name);
-    return (anime.studios.nodes || []).map((s) => s.name);
+    const nodes = Array.isArray(anime.studios) ? anime.studios : anime.studios.nodes || [];
+    return nodes.filter((s) => !!s?.name).slice(0, 8);
   }, [anime?.studios]);
+
+  // Already present in the single detail query: no extra client API calls.
+  const recs = useMemo(
+    () =>
+      (anime?.recommendations?.edges || [])
+        .map((edge) => edge.mediaRecommendation)
+        .filter((media): media is Anime => !!media?.id && media.id !== id)
+        .slice(0, 12),
+    [anime?.recommendations, id]
+  );
+  const related = useMemo(
+    () =>
+      (anime?.relations?.edges || [])
+        .map((edge) => edge.node)
+        .filter((media): media is Anime => !!media?.id)
+        .slice(0, 12),
+    [anime?.relations]
+  );
+  const staff = useMemo(() => (anime?.staff?.edges || []).slice(0, 10), [anime?.staff]);
+  const visibleTags = useMemo(
+    () => (anime?.tags || []).filter((tag) => !tag.isMediaSpoiler).slice(0, 12),
+    [anime?.tags]
+  );
+  const scoreDistribution = useMemo(
+    () =>
+      (anime?.stats?.scoreDistribution || [])
+        .filter((row) => Number(row.amount) > 0)
+        .sort((a, b) => Number(b.score || 0) - Number(a.score || 0)),
+    [anime?.stats]
+  );
+  const statusDistribution = useMemo(
+    () =>
+      (anime?.stats?.statusDistribution || [])
+        .filter((row) => Number(row.amount) > 0)
+        .sort((a, b) => Number(b.amount || 0) - Number(a.amount || 0)),
+    [anime?.stats]
+  );
+
+  // Official platform links already ship in the detail payload.
+  // No in-app shell is involved, and links only open after an explicit tap.
+  const watchLinks = useMemo(() => {
+    const byUrl = new Map<string, { site: string; url: string }>();
+    for (const link of anime?.externalLinks || []) {
+      if (link.type && link.type.toUpperCase() !== 'STREAMING') continue;
+      const url = httpsLink(link.url);
+      const site = link.site?.trim();
+      if (url && site) byUrl.set(url, { site, url });
+    }
+    for (const episode of anime?.streamingEpisodes || []) {
+      const url = httpsLink(episode.url);
+      const site = episode.site?.trim();
+      if (url && site) byUrl.set(url, { site, url });
+    }
+    return Array.from(byUrl.values()).slice(0, 8);
+  }, [anime?.externalLinks, anime?.streamingEpisodes]);
+
+  const comingSoonLanguages = languageStatus?.details?.comingSoonLanguages || [];
+  const dubRows = useMemo(
+    () =>
+      DUB_LANGUAGE_KEYS.map((language) => {
+        const lower = language.toLowerCase();
+        const pending = comingSoonLanguages.some((value) => value.toLowerCase() === lower);
+        const details = languageStatus?.details;
+        const verified =
+          language === 'English'
+            ? details?.hasEnglish
+            : language === 'Hindi'
+              ? details?.hasHindi
+              : language === 'Tamil'
+                ? details?.hasTamil
+                : language === 'Telugu'
+                  ? details?.hasTelugu
+                  : language === 'Malayalam'
+                    ? details?.hasMalayalam
+                    : details?.hasBengali;
+        return {
+          label: language,
+          // Pending upstream signals are authoritative over `has_*` flags.
+          available: !!verified && !pending,
+          pending,
+          color: DUB_LANGUAGE_COLORS[language] || primaryAccent,
+          preferred: preferredDub === lower,
+        };
+      }),
+    [comingSoonLanguages, languageStatus, preferredDub, primaryAccent]
+  );
+
+  const openMedia = useCallback(
+    (media: Anime) => {
+      const mediaTitleText = mediaTitle(media);
+      if (media.type === 'MANGA') {
+        navigation.navigate('Discover', { mode: 'manga', title: mediaTitleText, query: mediaTitleText });
+      } else {
+        navigation.navigate('AnimeDetail', { id: media.id, title: mediaTitleText });
+      }
+    },
+    [navigation]
+  );
+
+  const openDiscover = useCallback(
+    (mode: string, pageTitle: string, extra: Record<string, any> = {}) =>
+      navigation.navigate('Discover', { mode, title: pageTitle, ...extra }),
+    [navigation]
+  );
+
+  // Native where-to-watch cards use the official URLs already in the payload.
+  // No in-app shell is involved and no data is sent before an explicit tap.
+  const openWatchLink = useCallback(async (url: string) => {
+    try {
+      const supported = await Linking.canOpenURL(url);
+      if (supported) await Linking.openURL(url);
+      else Alert.alert('Cannot open link', 'No app is available for this streaming link.');
+    } catch {
+      Alert.alert('Cannot open link', 'Please try again.');
+    }
+  }, []);
+
+  const trailerId = anime?.trailer?.id;
+  const trailerEmbedUrl = useMemo(() => {
+    if (!trailerId) return null;
+    const origin = encodeURIComponent('https://www.youtube.com');
+    return `https://www.youtube-nocookie.com/embed/${encodeURIComponent(trailerId)}?autoplay=1&rel=0&playsinline=1&enablejsapi=1&origin=${origin}`;
+  }, [trailerId]);
+
+  // Mirror the embedded player: a real YouTube player with a post-load play()
+  // kick, so Android WebView autoplay policies do not leave a black frame.
+  const trailerHtml = useMemo(() => {
+    if (!trailerId || !trailerEmbedUrl) return '';
+    const videoId = encodeURIComponent(trailerId);
+    return `<!doctype html>
+<html>
+<head>
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no" />
+<style>
+  html, body { margin:0; padding:0; width:100%; height:100%; background:#05050a; overflow:hidden; }
+  #player { position:absolute; inset:0; width:100%; height:100%; border:0; }
+  iframe { position:absolute; inset:0; width:100%; height:100%; border:0; }
+</style>
+<script src="https://www.youtube.com/iframe_api"></script>
+</head>
+<body>
+<div id="player"></div>
+<script>
+  var player = null;
+  var booted = false;
+  function kick() {
+    if (!player) return;
+    try {
+      player.mute();
+      player.playVideo();
+      setTimeout(function () { try { player.unMute(); } catch (e) {} }, 450);
+    } catch (e) {}
+  }
+  window.onYouTubeIframeAPIReady = function () {
+    booted = true;
+    player = new YT.Player('player', {
+      videoId: '${videoId}',
+      playerVars: { autoplay: 1, rel: 0, playsinline: 1, enablejsapi: 1, origin: 'https://www.youtube.com' },
+      events: {
+        onReady: kick,
+        onStateChange: function (e) {
+          if (e.data === YT.PlayerState.UNSTARTED) setTimeout(kick, 250);
+        }
+      }
+    });
+  };
+  setTimeout(function () { if (player) kick(); }, 1600);
+  setTimeout(function () {
+    if (!booted) {
+      document.getElementById('player').innerHTML =
+        '<iframe src="${trailerEmbedUrl}" allow="autoplay; fullscreen; encrypted-media; picture-in-picture" allowfullscreen></iframe>';
+    }
+  }, 2200);
+</script>
+</body>
+</html>`;
+  }, [trailerId, trailerEmbedUrl]);
 
   if (loading) return <LoadingSpinner fullScreen />;
   if (error || !anime) {
@@ -330,12 +845,13 @@ export default function AnimeDetailScreen() {
   const nextEp = anime.nextAiringEpisode;
 
   return (
-    <ScrollView
-      style={[styles.container, { backgroundColor: colors.background }]}
-      contentContainerStyle={{ paddingBottom: insets.bottom + spacing.xxl }}
-      showsVerticalScrollIndicator={false}
-    >
-      <View style={styles.hero}>
+    <View style={[styles.container, { backgroundColor: colors.background }]}>
+      <AmbientGlow tint={anime.coverImage?.color || primaryAccent} tintAlt={primaryAccent} intensity={0.8} />
+      <ScrollView
+        contentContainerStyle={{ paddingBottom: tabBarHeight + 16 }}
+        showsVerticalScrollIndicator={false}
+      >
+      <FadeInView style={styles.hero} delay={0} offset={8}>
         <SafeImage
           uri={anime.bannerImage || poster}
           fallbackLabel={title}
@@ -344,9 +860,16 @@ export default function AnimeDetailScreen() {
           accessibilityLabel={title}
         />
         <View style={styles.heroOverlay} />
-      </View>
+        <View
+          pointerEvents="none"
+          style={[
+            styles.heroNeon,
+            { backgroundColor: alpha(anime.coverImage?.color || primaryAccent, 0.2) },
+          ]}
+        />
+      </FadeInView>
 
-      <View style={styles.headerCard}>
+      <FadeInView style={styles.headerCard} delay={70} offset={10}>
         <SafeImage
           uri={poster}
           fallbackLabel={title}
@@ -370,6 +893,9 @@ export default function AnimeDetailScreen() {
             {anime.popularity ? (
               <Text style={styles.popularity}>{anime.popularity.toLocaleString()} members</Text>
             ) : null}
+            {anime.favourites ? (
+              <Text style={styles.popularity}>♥ {anime.favourites.toLocaleString()} favorites</Text>
+            ) : null}
           </View>
           {nextEp ? (
             <Text style={styles.nextEp}>
@@ -382,17 +908,142 @@ export default function AnimeDetailScreen() {
             </Text>
           ) : null}
         </View>
-      </View>
+      </FadeInView>
 
-      <View style={styles.section}>
-        <Text style={styles.sectionTitle}>Your List</Text>
+      <FadeInView style={styles.shareRow} delay={120} offset={8}>
+        <PressableScale
+          style={[
+            styles.shareButton,
+            styles.likeButton,
+            {
+              borderColor: liked ? '#ff4d78' : `${primaryAccent}66`,
+              backgroundColor: liked ? 'rgba(255,77,120,0.16)' : 'transparent',
+            },
+          ]}
+          onPress={toggleLike}
+          disabled={likeBusy}
+          accessibilityLabel={liked ? 'Unlike this anime' : 'Like this anime'}
+        >
+          <Text style={[styles.shareButtonText, { color: liked ? '#ff4d78' : primaryAccent }]}>
+            {liked ? '♥ Liked' : '♡ Like'}
+          </Text>
+        </PressableScale>
+        <PressableScale
+          style={[styles.shareButton, { borderColor: `${primaryAccent}66` }]}
+          onPress={() => void shareAnime(id, title)}
+          accessibilityLabel="Share this anime"
+        >
+          <Text style={[styles.shareButtonText, { color: primaryAccent }]}>↗ Share</Text>
+        </PressableScale>
+      </FadeInView>
+
+      <Section title="Quick Stats" accent={primaryAccent} delay={150}>
+        <View style={styles.statGrid}>
+          {anime.rankings?.[0]?.rank ? (
+            <View style={styles.statTile}>
+              <Text style={styles.statValue}>#{anime.rankings[0].rank}</Text>
+              <Text style={styles.statLabel}>Top ranked</Text>
+            </View>
+          ) : null}
+          <View style={styles.statTile}>
+            <Text style={styles.statValue}>{formatScore(score)}</Text>
+            <Text style={styles.statLabel}>Mean score</Text>
+          </View>
+          <View style={styles.statTile}>
+            <Text style={styles.statValue}>{(anime.popularity || 0).toLocaleString()}</Text>
+            <Text style={styles.statLabel}>Members</Text>
+          </View>
+          <View style={styles.statTile}>
+            <Text style={styles.statValue}>{(anime.favourites || 0).toLocaleString()}</Text>
+            <Text style={styles.statLabel}>Favorites</Text>
+          </View>
+        </View>
+      </Section>
+
+      {trailerEmbedUrl ? (
+        <Section title="Trailer" accent={primaryAccent} delay={190}>
+          <GlowFrame active color={primaryAccent} style={styles.trailerGlow}>
+            <PressableScale
+              style={styles.trailerCard}
+              onPress={() => setTrailerVisible(true)}
+              accessibilityLabel={`Play ${title} trailer`}
+            >
+              {anime.trailer?.thumbnail ? (
+                <SafeImage
+                  uri={anime.trailer.thumbnail}
+                  fallbackLabel="▶"
+                  style={styles.trailerThumb}
+                  accessibilityLabel="Trailer thumbnail"
+                />
+              ) : (
+                <View style={[styles.trailerThumb, styles.trailerFallback]}>
+                  <Text style={styles.trailerFallbackText}>▶</Text>
+                </View>
+              )}
+              <View style={styles.trailerCopy}>
+                <Text style={styles.trailerTitle}>Watch trailer</Text>
+                <Text style={styles.trailerSub}>Tap to play · full-screen player</Text>
+              </View>
+              <Text style={styles.trailerArrow}>▶</Text>
+            </PressableScale>
+          </GlowFrame>
+        </Section>
+      ) : null}
+
+      <Section title="Where to Watch" accent={primaryAccent} delay={230}>
+        {watchLinks.length > 0 ? (
+          <View style={styles.watchWrap}>
+            {watchLinks.map((link) => {
+              const brand = watchBrand(link.site);
+              const tint = brand.color || primaryAccent;
+              return (
+                <PressableScale
+                  key={link.url}
+                  style={styles.watchCard}
+                  onPress={() => void openWatchLink(link.url)}
+                  accessibilityLabel={`Open ${brand.name}`}
+                >
+                  <View
+                    style={[
+                      styles.watchIcon,
+                      {
+                        backgroundColor: alpha(tint, 0.16),
+                        borderColor: alpha(tint, 0.5),
+                        shadowColor: tint,
+                      },
+                    ]}
+                  >
+                    <Text
+                      style={[
+                        styles.watchIconText,
+                        {
+                          color: tint,
+                          fontSize: brand.mark.length > 2 ? 9 : brand.mark.length > 1 ? 11 : 15,
+                        },
+                      ]}
+                    >
+                      {brand.mark}
+                    </Text>
+                  </View>
+                  <View style={styles.guideCopy}>
+                    <Text style={styles.guideTitle}>{brand.name}</Text>
+                    <Text style={styles.guideSub}>Opens the official platform on tap</Text>
+                  </View>
+                  <Text style={[styles.guideCta, { color: tint }]}>↗</Text>
+                </PressableScale>
+              );
+            })}
+          </View>
+        ) : (
+          <Text style={styles.mutedText}>No verified streaming links yet.</Text>
+        )}
+      </Section>
+
+      <Section title="Your List" accent={primaryAccent} delay={270}>
         {!loggedIn ? (
-          <TouchableOpacity
-            style={styles.signInPrompt}
-            onPress={() => navigation.navigate('Login')}
-          >
+          <PressableScale style={styles.signInPrompt} onPress={() => navigation.navigate('Login')}>
             <Text style={styles.signInPromptText}>Sign in to track this anime →</Text>
-          </TouchableOpacity>
+          </PressableScale>
         ) : (
           <View>
             <ScrollView
@@ -403,7 +1054,7 @@ export default function AnimeDetailScreen() {
               {STATUS_OPTIONS.map((status) => {
                 const active = entry?.status === status;
                 return (
-                  <TouchableOpacity
+                  <PressableScale
                     key={status}
                     style={[styles.statusChip, active && styles.statusChipActive]}
                     onPress={() => setStatus(status)}
@@ -412,7 +1063,7 @@ export default function AnimeDetailScreen() {
                     <Text style={[styles.statusChipText, active && styles.statusChipTextActive]}>
                       {LIST_STATUS_LABEL[status]}
                     </Text>
-                  </TouchableOpacity>
+                  </PressableScale>
                 );
               })}
             </ScrollView>
@@ -424,30 +1075,30 @@ export default function AnimeDetailScreen() {
                     Progress · {entry.progress}
                     {entry.total ? ` / ${entry.total}` : ''}
                   </Text>
-                  <TouchableOpacity onPress={removeEntry} disabled={listBusy}>
+                  <PressableScale onPress={removeEntry} disabled={listBusy}>
                     <Text style={styles.removeText}>Remove</Text>
-                  </TouchableOpacity>
+                  </PressableScale>
                 </View>
                 <View style={styles.progressTrack}>
-                  <View style={[styles.progressFill, { width: `${progressPct}%` }]} />
+                  <View style={[styles.progressFill, { width: `${progressPct}%`, backgroundColor: primaryAccent }]} />
                 </View>
                 <View style={styles.progressActions}>
-                  <TouchableOpacity
+                  <PressableScale
                     style={styles.progressButton}
                     onPress={() => changeProgress(-1)}
                     disabled={listBusy || entry.progress <= 0}
                   >
-                    <Text style={styles.progressButtonText}>'</Text>
-                  </TouchableOpacity>
-                  <TouchableOpacity
-                    style={[styles.progressButton, styles.progressButtonPrimary]}
+                    <Text style={styles.progressButtonText}>−1</Text>
+                  </PressableScale>
+                  <PressableScale
+                    style={[styles.progressButton, styles.progressButtonPrimary, { backgroundColor: primaryAccent, borderColor: primaryAccent }]}
                     onPress={() => changeProgress(1)}
                     disabled={listBusy}
                   >
                     <Text style={[styles.progressButtonText, styles.progressButtonTextPrimary]}>
                       +1 Episode
                     </Text>
-                  </TouchableOpacity>
+                  </PressableScale>
                 </View>
 
                 <Text style={styles.ratingLabel}>
@@ -457,16 +1108,16 @@ export default function AnimeDetailScreen() {
                   {Array.from({ length: 10 }, (_, i) => i + 1).map((n) => {
                     const active = entry.score === n;
                     return (
-                      <TouchableOpacity
+                      <PressableScale
                         key={n}
-                        style={[styles.ratingDot, active && styles.ratingDotActive]}
+                        style={[styles.ratingDot, active && styles.ratingDotActive, active && { backgroundColor: primaryAccent }]}
                         onPress={() => rate(n)}
                         disabled={listBusy}
                       >
                         <Text style={[styles.ratingDotText, active && styles.ratingDotTextActive]}>
                           {n}
                         </Text>
-                      </TouchableOpacity>
+                      </PressableScale>
                     );
                   })}
                 </View>
@@ -478,80 +1129,149 @@ export default function AnimeDetailScreen() {
             )}
           </View>
         )}
-      </View>
+      </Section>
 
       {description ? (
-        <View style={styles.section}>
-          <Text style={styles.sectionTitle}>Synopsis</Text>
-          <Text style={styles.description}>{description}</Text>
-        </View>
+        <Section title="Synopsis" accent={primaryAccent} delay={310}>
+          <View style={[styles.synopsisPanel, { borderLeftColor: primaryAccent }]}>
+            <Text style={[styles.synopsisEyebrow, { color: primaryAccent }]}>THE STORY</Text>
+            <Text style={styles.description}>{description}</Text>
+          </View>
+        </Section>
       ) : null}
 
-      {/* In-content 300x250 Medium Ad Banner */}
-      <AdBanner size="medium" placement="detail-inline" />
-
       {anime.genres && anime.genres.length > 0 ? (
-        <View style={styles.section}>
-          <Text style={styles.sectionTitle}>Genres</Text>
+        <Section title="Genres" accent={primaryAccent} delay={340}>
           <View style={styles.genreWrap}>
             {anime.genres.map((genre) => (
-              <TouchableOpacity
+              <PressableScale
                 key={genre}
                 style={styles.genreChip}
                 onPress={() => navigation.navigate('Browse', { genre, title: genre })}
               >
                 <Text style={styles.genreText}>{genre}</Text>
-              </TouchableOpacity>
+              </PressableScale>
             ))}
           </View>
-        </View>
+        </Section>
       ) : null}
 
       {studios.length > 0 ? (
-        <View style={styles.section}>
-          <Text style={styles.sectionTitle}>Studio</Text>
-          <Text style={styles.mutedText}>{studios.join(', ')}</Text>
-        </View>
+        <Section title="Studios" accent={primaryAccent} delay={370}>
+          <View style={styles.genreWrap}>
+            {studios.map((studio) => (
+              <PressableScale
+                key={studio.id || studio.name}
+                style={[styles.genreChip, styles.studioChip]}
+                onPress={() => openDiscover('studios', studio.name, { query: studio.name })}
+              >
+                <Text style={styles.studioMark}>◆</Text>
+                <Text style={styles.genreText}>{studio.name}</Text>
+              </PressableScale>
+            ))}
+          </View>
+        </Section>
       ) : null}
 
-      <View style={styles.actionGrid}>
-        {anime.trailer?.id ? (
-          <TouchableOpacity style={styles.actionCard} onPress={openTrailer}>
-            <Text style={styles.actionIcon}>▶</Text>
-            <Text style={styles.actionLabel}>Trailer</Text>
-          </TouchableOpacity>
-        ) : null}
-        <TouchableOpacity
-          style={styles.actionCard}
-          onPress={() =>
-            navigation.navigate('FillerGuide', {
-              id: anime.id,
-              title,
-              image: poster,
-              malId,
-              aliases: fillerAliases,
-            })
-          }
-        >
-          <Text style={styles.actionIcon}>⚡</Text>
-          <Text style={styles.actionLabel}>Filler Guide</Text>
-        </TouchableOpacity>
-        <TouchableOpacity
-          style={styles.actionCard}
-          onPress={() =>
-            navigation.navigate('ThreadList', { animeId: anime.id, animeTitle: title })
-          }
-        >
-          <Text style={styles.actionIcon}>💬</Text>
-          <Text style={styles.actionLabel}>Discuss</Text>
-        </TouchableOpacity>
-      </View>
+      <Section title="Details" accent={primaryAccent} delay={400}>
+        <View style={styles.detailGrid}>
+          {[
+            ['Format', anime.format?.replace(/_/g, ' ')],
+            ['Medium', anime.source?.replace(/_/g, ' ')],
+            ['Country', anime.countryOfOrigin],
+            ['Episode length', anime.duration ? `${anime.duration} min` : null],
+            ['Aired', dateLabel(anime.startDate)],
+            ['Ended', dateLabel(anime.endDate)],
+            anime.isLicensed != null ? ['Licensed', anime.isLicensed ? 'Yes' : 'No'] : null,
+          ]
+            .filter((row): row is [string, string] => Array.isArray(row) && !!row[1])
+            .map(([label, value]) => (
+              <View key={label} style={styles.detailTile}>
+                <Text style={styles.detailLabel}>{label}</Text>
+                <Text style={styles.detailValue}>{value}</Text>
+              </View>
+            ))}
+        </View>
+      </Section>
+
+      {anime.rankings && anime.rankings.length > 0 ? (
+        <Section title="Rankings" accent={primaryAccent} delay={430}>
+          <View style={styles.genreWrap}>
+            {anime.rankings.slice(0, 6).map((ranking, index) => (
+              <View
+                key={`${ranking.id || 'ranking'}_${index}`}
+                style={[styles.rankChip, index === 0 && { borderColor: `${primaryAccent}88` }]}
+              >
+                <Text style={[styles.rankText, index === 0 && { color: primaryAccent }]}>
+                  #{ranking.rank} · {ranking.context || ranking.type?.replace(/_/g, ' ') || 'Ranked'}
+                </Text>
+              </View>
+            ))}
+          </View>
+        </Section>
+      ) : null}
+
+      {visibleTags.length > 0 ? (
+        <Section title="Tags" accent={primaryAccent} delay={460}>
+          <View style={styles.genreWrap}>
+            {visibleTags.map((tag) => (
+              <PressableScale
+                key={tag.id}
+                style={[styles.genreChip, styles.tagChip]}
+                onPress={() => navigation.navigate('Discover', { mode: 'tag-media', title: tag.name, tag: tag.name })}
+              >
+                <Text style={[styles.genreText, { color: colors.textMuted }]}>#{tag.name}</Text>
+              </PressableScale>
+            ))}
+          </View>
+        </Section>
+      ) : null}
+
+      <Section title="Explore more" accent={primaryAccent} delay={490}>
+        <View style={styles.actionGrid}>
+          <PressableScale
+            style={styles.actionCard}
+            onPress={() =>
+              navigation.navigate('FillerGuide', {
+                id: anime.id,
+                title,
+                image: poster,
+                malId,
+                aliases: fillerAliases,
+              })
+            }
+          >
+            <Text style={[styles.actionIcon, { color: primaryAccent }]}>✦</Text>
+            <Text style={styles.actionLabel}>Filler guide</Text>
+          </PressableScale>
+          <PressableScale
+            style={styles.actionCard}
+            onPress={() => openDiscover('watch-order', 'Watch order library', { query: title })}
+          >
+            <Text style={[styles.actionIcon, { color: primaryAccent }]}>◎</Text>
+            <Text style={styles.actionLabel}>Watch order</Text>
+          </PressableScale>
+          <PressableScale
+            style={styles.actionCard}
+            onPress={() =>
+              openDiscover('semantic', 'More like this', {
+                query: anime.genres?.[0] || title,
+              })
+            }
+          >
+            <Text style={[styles.actionIcon, { color: primaryAccent }]}>✧</Text>
+            <Text style={styles.actionLabel}>More like this</Text>
+          </PressableScale>
+        </View>
+      </Section>
 
       {filler && filler.episodes.length > 0 && filler.totalFillers > 0 ? (
-        <View style={styles.section}>
-          <View style={styles.sectionHeaderRow}>
-            <Text style={styles.sectionTitle}>Filler</Text>
-            <TouchableOpacity
+        <Section
+          title="Filler"
+          accent={primaryAccent}
+          delay={520}
+          accessory={
+            <PressableScale
               onPress={() =>
                 navigation.navigate('FillerGuide', {
                   id: anime.id,
@@ -563,155 +1283,209 @@ export default function AnimeDetailScreen() {
               }
             >
               <Text style={styles.seeAll}>Full guide →</Text>
-            </TouchableOpacity>
-          </View>
+            </PressableScale>
+          }
+        >
           <FillerProgress
             totalEpisodes={filler.totalEpisodes}
             totalFillers={filler.totalFillers}
             fillerPercentage={filler.fillerPercentage}
           />
-        </View>
+        </Section>
       ) : null}
 
-      {dub ? (
-        <View style={styles.section}>
-          <Text style={styles.sectionTitle}>Dub Availability</Text>
-          <View style={styles.dubWrap}>
-            <DubRow
-              label="English"
-              available={!!dub.english?.available}
-              color="#22d3ee"
-              preferred={preferredDub === 'english'}
-            />
-            <DubRow
-              label="Hindi"
-              available={!!dub.hindi?.available}
-              color="#f97316"
-              preferred={preferredDub === 'hindi'}
-            />
-            <DubRow
-              label="Tamil"
-              available={!!dub.tamil?.available}
-              color="#dc2626"
-              preferred={preferredDub === 'tamil'}
-            />
-            <DubRow
-              label="Telugu"
-              available={!!dub.telugu?.available}
-              color="#2563eb"
-              preferred={preferredDub === 'telugu'}
-            />
-          </View>
-          <TouchableOpacity onPress={() => navigation.navigate('Settings')}>
-            <Text style={styles.dubSettingsLink}>Change preferred language in Settings →</Text>
-          </TouchableOpacity>
-        </View>
-      ) : null}
-
-      {anime.streamingEpisodes && anime.streamingEpisodes.length > 0 ? (
-        <View style={styles.section}>
-          <Text style={styles.sectionTitle}>Where to Watch</Text>
-          <Text style={styles.mutedText}>
-            Official platforms where episodes are available. Tap to open directly.
-          </Text>
-          <View style={styles.watchList}>
-            {anime.streamingEpisodes.slice(0, 12).map((ep, idx) => {
-              const trusted = trustedExternalUrl(ep.url);
-              const platform = platformLabelForUrl(ep.url);
-              return (
-                <TouchableOpacity
-                  key={`${ep.url}-${idx}`}
-                  style={styles.watchRow}
-                  activeOpacity={0.85}
-                  onPress={() => {
-                    if (trusted) {
-                      openTrustedExternalUrl(trusted).catch(() => {});
-                    } else {
-                      Alert.alert('Watch link', 'An official watch link is not available for this platform yet.');
-                    }
-                  }}
-                >
-                  <View style={styles.watchRowBody}>
-                    <Text style={styles.watchPlatform}>{platform}</Text>
-                    <Text style={styles.watchTitle} numberOfLines={2}>
-                      {ep.title || 'Watch episode'}
-                    </Text>
-                  </View>
-                  <Text style={styles.watchAction}>{trusted ? 'Open →' : 'Unavailable'}</Text>
-                </TouchableOpacity>
-              );
-            })}
-          </View>
-        </View>
-      ) : null}
-
-      {streamingLinks.length > 0 ? (
-        <View style={styles.section}>
-          <Text style={styles.sectionTitle}>Find it on official platforms</Text>
-          <Text style={styles.mutedText}>
-            No direct episode link was published for this title. These searches stay on official services.
-          </Text>
-          <View style={styles.watchList}>
-            {streamingLinks.map((link) => (
-              <TouchableOpacity
-                key={`${link.platform}-${link.url}`}
-                style={styles.watchRow}
-                activeOpacity={0.85}
-                onPress={() => openTrustedExternalUrl(link.url).catch(() => {})}
-              >
-                <View style={styles.watchRowBody}>
-                  <Text style={styles.watchPlatform}>{link.platform}</Text>
-                  <Text style={styles.watchTitle} numberOfLines={1}>
-                    {platformLabelForUrl(link.url)}
-                  </Text>
-                </View>
-                <Text style={styles.watchAction}>
-                  {link.kind === 'search' ? 'Search →' : 'Open →'}
-                </Text>
-              </TouchableOpacity>
-            ))}
-          </View>
-        </View>
-      ) : null}
-
-      {characters.length > 0 ? (
-        <View style={styles.section}>
-          <Text style={styles.sectionTitle}>Characters</Text>
+      {related.length > 0 ? (
+        <Section title="Related Titles" accent={primaryAccent} delay={550}>
           <ScrollView
             horizontal
             showsHorizontalScrollIndicator={false}
-            contentContainerStyle={styles.charScroll}
+            contentContainerStyle={styles.mediaScroll}
+          >
+            {related.map((media, index) => (
+              <MediaPosterCard
+                key={`${media.type}_${media.id}`}
+                media={media}
+                accent={primaryAccent}
+                featured={index === 0}
+                onPress={() => openMedia(media)}
+              />
+            ))}
+          </ScrollView>
+        </Section>
+      ) : null}
+
+      {staff.length > 0 ? (
+        <Section title="Staff" accent={primaryAccent} delay={580}>
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            contentContainerStyle={styles.personScroll}
+          >
+            {staff.map((edge, index) => {
+              const staffName = edge.node.name?.full || edge.node.name?.native || 'Staff';
+              return (
+                <PersonCard
+                  key={`${edge.node.id}_${index}`}
+                  name={staffName}
+                  subtitle={edge.role || edge.node.languageV2}
+                  image={edge.node.image?.large || edge.node.image?.medium}
+                  accent={primaryAccent}
+                  badge={index === 0 ? 'KEY' : null}
+                  onPress={() => openDiscover('staff', staffName, { query: staffName })}
+                />
+              );
+            })}
+          </ScrollView>
+        </Section>
+      ) : null}
+
+      <Section title="Indian Dub Cast" accent={primaryAccent} delay={610}>
+        {dubCast.length > 0 ? (
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            contentContainerStyle={styles.personScroll}
+          >
+            {dubCast.map((role, index) => (
+              <PersonCard
+                key={`${role.actor.id}_${role.characterName}_${role.language}_${index}`}
+                name={role.actor.name}
+                subtitle={`${role.characterName} · ${titleCase(role.roleType)}`}
+                image={role.actor.image}
+                accent={DUB_LANGUAGE_COLORS[role.language as DubLanguageLabel] || primaryAccent}
+                badge={role.language}
+                onPress={() =>
+                  openDiscover('voice-actors', role.actor.name, { query: role.actor.name })
+                }
+              />
+            ))}
+          </ScrollView>
+        ) : (
+          <Text style={styles.mutedText}>No verified Indian dub cast in our data yet.</Text>
+        )}
+      </Section>
+
+      <Section title="Dub Availability" accent={primaryAccent} delay={640}>
+        <View style={styles.dubWrap}>
+          {dubRows.map((row) => (
+            <DubRow
+              key={row.label}
+              label={row.label}
+              available={row.available}
+              pending={row.pending}
+              color={row.color}
+              preferred={row.preferred}
+            />
+          ))}
+        </View>
+        {languageStatus?.details?.isCurrentSeason ? (
+          <View style={styles.dubCurrent}>
+            <Text style={styles.dubCurrentText}>● Current season dub</Text>
+          </View>
+        ) : null}
+        {comingSoonLanguages.length > 0 ? (
+          <Text style={styles.comingSoonText}>
+            Coming soon: {comingSoonLanguages.join(', ')}
+          </Text>
+        ) : null}
+        <Text style={styles.dubNote}>Sub availability is not verified here.</Text>
+        <PressableScale onPress={() => navigation.navigate('Settings')}>
+          <Text style={styles.dubSettingsLink}>Change preferred language in Settings →</Text>
+        </PressableScale>
+      </Section>
+
+      {scoreDistribution.length > 0 ? (
+        <Section title="Score Distribution" accent={primaryAccent} delay={670}>
+          <View style={styles.distWrap}>
+            {scoreDistribution.map((row, index) => {
+              const value = Number(row.amount) || 0;
+              return (
+                <DistributionBar
+                  key={`${row.score}_${index}`}
+                  label={`${formatScore(Number(row.score) || 0)} / 10`}
+                  value={value}
+                  max={Math.max(...scoreDistribution.map((item) => Number(item.amount) || 0), 1)}
+                  color={getScoreColor(Number(row.score) * 10 || 0)}
+                  detail={`${value.toLocaleString()} votes`}
+                />
+              );
+            })}
+          </View>
+        </Section>
+      ) : null}
+
+      {statusDistribution.length > 0 ? (
+        <Section title="Status Distribution" accent={primaryAccent} delay={700}>
+          <View style={styles.distWrap}>
+            {statusDistribution.map((row, index) => {
+              const value = Number(row.amount) || 0;
+              return (
+                <DistributionBar
+                  key={`${row.status}_${index}`}
+                  label={titleCase(row.status || 'Unknown')}
+                  value={value}
+                  max={Math.max(...statusDistribution.map((item) => Number(item.amount) || 0), 1)}
+                  color={primaryAccent}
+                  detail={value.toLocaleString()}
+                />
+              );
+            })}
+          </View>
+        </Section>
+      ) : null}
+
+      {characters.length > 0 ? (
+        <Section title="Characters" accent={primaryAccent} delay={730}>
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            contentContainerStyle={styles.mediaScroll}
           >
             {characters.map((edge) => {
               const image = edge.node.image?.large || edge.node.image?.medium;
               const va = edge.voiceActors?.[0];
+              const charName = edge.node.name?.full || edge.node.name?.native || 'Unknown';
               return (
-                <View key={edge.node.id} style={styles.charCard}>
+                <PressableScale
+                  key={edge.node.id}
+                  style={styles.charCardV2}
+                  onPress={() => openDiscover('characters', charName, { query: charName })}
+                  accessibilityLabel={`Find ${charName}`}
+                >
                   <SafeImage
                     uri={image}
-                    fallbackLabel={edge.node.name?.full || 'Character'}
-                    style={styles.charImage}
+                    fallbackLabel={charName}
+                    style={styles.charImageV2}
+                    accessibilityLabel={charName}
                   />
-                  <Text style={styles.charName} numberOfLines={2}>
-                    {edge.node.name?.full || 'Unknown'}
+                  {va?.image?.medium ? (
+                    <View style={styles.vaRow}>
+                      <SafeImage
+                        uri={va.image.medium}
+                        fallbackLabel={va.name.full}
+                        style={styles.vaAvatar}
+                      />
+                      <Text style={styles.vaLabel} numberOfLines={1}>
+                        {va.name.full}
+                      </Text>
+                    </View>
+                  ) : null}
+                  <Text style={styles.charNameV2} numberOfLines={2}>
+                    {charName}
                   </Text>
-                  <Text style={styles.charRole} numberOfLines={1}>
-                    {edge.role || ''}
-                  </Text>
-                  {va?.name?.full ? (
-                    <Text style={styles.charVa} numberOfLines={1}>
-                      {va.name.full}
+                  {edge.role ? (
+                    <Text style={styles.charRoleV2} numberOfLines={1}>
+                      {edge.role}
                     </Text>
                   ) : null}
-                </View>
+                </PressableScale>
               );
             })}
           </ScrollView>
-        </View>
+        </Section>
       ) : null}
 
-      <View style={styles.section}>
-        <Text style={styles.sectionTitle}>Reviews</Text>
+      <Section title="Reviews" accent={primaryAccent} delay={760}>
         {loggedIn ? (
           <View style={styles.reviewForm}>
             <Text style={styles.ratingLabel}>Rate {reviewRating}/10</Text>
@@ -719,21 +1493,21 @@ export default function AnimeDetailScreen() {
               {Array.from({ length: 10 }, (_, i) => i + 1).map((n) => {
                 const active = reviewRating === n;
                 return (
-                  <TouchableOpacity
+                  <PressableScale
                     key={n}
-                    style={[styles.ratingDot, active && styles.ratingDotActive]}
+                    style={[styles.ratingDot, active && styles.ratingDotActive, active && { backgroundColor: primaryAccent }]}
                     onPress={() => setReviewRating(n)}
                   >
                     <Text style={[styles.ratingDotText, active && styles.ratingDotTextActive]}>
                       {n}
                     </Text>
-                  </TouchableOpacity>
+                  </PressableScale>
                 );
               })}
             </View>
             <TextInput
               style={styles.reviewInput}
-              placeholder="Share your thoughts (optional)›¦"
+              placeholder="Share your thoughts (optional)"
               placeholderTextColor={colors.textDim}
               value={reviewComment}
               onChangeText={setReviewComment}
@@ -741,8 +1515,8 @@ export default function AnimeDetailScreen() {
               maxLength={2000}
               textAlignVertical="top"
             />
-            <TouchableOpacity
-              style={[styles.reviewButton, submittingReview && { opacity: 0.6 }]}
+            <PressableScale
+              style={[styles.reviewButton, styles.reviewPostButton, { backgroundColor: primaryAccent }, submittingReview && { opacity: 0.6 }]}
               onPress={submitReview}
               disabled={submittingReview}
             >
@@ -751,15 +1525,12 @@ export default function AnimeDetailScreen() {
               ) : (
                 <Text style={styles.reviewButtonText}>Post Review</Text>
               )}
-            </TouchableOpacity>
+            </PressableScale>
           </View>
         ) : (
-          <TouchableOpacity
-            style={styles.signInPrompt}
-            onPress={() => navigation.navigate('Login')}
-          >
+          <PressableScale style={styles.signInPrompt} onPress={() => navigation.navigate('Login')}>
             <Text style={styles.signInPromptText}>Sign in to write a review →</Text>
-          </TouchableOpacity>
+          </PressableScale>
         )}
 
         {reviews.length === 0 ? (
@@ -778,43 +1549,82 @@ export default function AnimeDetailScreen() {
             </View>
           ))
         )}
-      </View>
+        <PressableScale
+          onPress={() =>
+            navigation.navigate('ThreadList', { animeId: anime.id, animeTitle: title })
+          }
+        >
+          <Text style={styles.discussionLink}>Join the fandom discussion →</Text>
+        </PressableScale>
+      </Section>
 
       {recs.length > 0 ? (
-        <View style={styles.section}>
-          <Text style={styles.sectionTitle}>More Like This</Text>
+        <Section title="More Like This" accent={primaryAccent} delay={790}>
           <ScrollView
             horizontal
             showsHorizontalScrollIndicator={false}
-            contentContainerStyle={styles.recScroll}
+            contentContainerStyle={styles.mediaScroll}
           >
-            {recs.map((rec) => {
-              const recPoster =
-                rec.coverImage?.large || rec.coverImage?.medium || rec.coverImage?.extraLarge;
-              const recTitle = rec.title?.english || rec.title?.romaji || 'Anime';
-              return (
-                <TouchableOpacity
-                  key={rec.id}
-                  style={styles.recCard}
-                  onPress={() => navigation.push('AnimeDetail', { id: rec.id, title: recTitle })}
-                >
-                  <SafeImage
-                    uri={recPoster}
-                    fallbackLabel={recTitle}
-                    style={styles.recImage}
-                    accessibilityLabel={recTitle}
-                  />
-                  <Text style={styles.recTitle} numberOfLines={2}>
-                    {recTitle}
-                  </Text>
-                </TouchableOpacity>
-              );
-            })}
+            {recs.map((rec, index) => (
+              <MediaPosterCard
+                key={rec.id}
+                media={rec}
+                accent={primaryAccent}
+                featured={index === 0}
+                onPress={() => navigation.push('AnimeDetail', { id: rec.id, title: mediaTitle(rec) })}
+              />
+            ))}
           </ScrollView>
-        </View>
+        </Section>
       ) : null}
 
-    </ScrollView>
+      {/* Adsterra Sponsored Ad — at the bottom of the detail page. */}
+      <AdBanner size="medium" placement="detail-inline" />
+
+      </ScrollView>
+
+      {trailerVisible && trailerEmbedUrl ? (
+        <Modal
+          visible
+          animationType={reducedMotion ? 'none' : 'slide'}
+          onRequestClose={() => setTrailerVisible(false)}
+        >
+          <View style={[styles.modalContainer, { backgroundColor: colors.background }]}>
+            <View style={styles.modalHeader}>
+              <Text style={styles.modalTitle} numberOfLines={1}>
+                {title} · Trailer
+              </Text>
+              <PressableScale
+                onPress={() => setTrailerVisible(false)}
+                accessibilityLabel="Close trailer"
+              >
+                <Text style={[styles.modalClose, { color: primaryAccent }]}>✕ Close</Text>
+              </PressableScale>
+            </View>
+            <View style={styles.modalPlayer}>
+              <WebView
+                source={{ html: trailerHtml, baseUrl: 'https://www.youtube.com/' }}
+                style={styles.modalWebView}
+                javaScriptEnabled
+                domStorageEnabled
+                allowsInlineMediaPlayback
+                allowsFullscreenVideo
+                mediaPlaybackRequiresUserAction={false}
+                mixedContentMode="always"
+                androidLayerType="hardware"
+                startInLoadingState
+                renderLoading={() => (
+                  <View style={styles.modalLoading}>
+                    <ActivityIndicator color={primaryAccent} />
+                  </View>
+                )}
+                userAgent="Mozilla/5.0 (Linux; Android 13; Mobile) AppleWebKit/537.36 Chrome/120 Mobile Safari/537.36"
+              />
+            </View>
+          </View>
+        </Modal>
+      ) : null}
+    </View>
   );
 }
 
@@ -835,6 +1645,14 @@ const styles = themed(() => ({
   heroOverlay: {
     ...StyleSheet.absoluteFillObject,
     backgroundColor: 'rgba(10,10,15,0.35)',
+  },
+  heroNeon: {
+    position: 'absolute',
+    bottom: -70,
+    left: -50,
+    width: 240,
+    height: 180,
+    borderRadius: 120,
   },
   headerCard: {
     flexDirection: 'row',
@@ -909,20 +1727,80 @@ const styles = themed(() => ({
     fontSize: fontSize.xs,
     marginTop: spacing.xs,
   },
+  shareRow: {
+    flexDirection: 'row',
+    gap: spacing.sm,
+    paddingHorizontal: spacing.md,
+    marginTop: spacing.md,
+  },
+  shareButton: {
+    borderWidth: 1,
+    borderRadius: borderRadius.full,
+    paddingVertical: spacing.sm,
+    alignItems: 'center',
+  },
+  shareButtonText: {
+    fontSize: fontSize.xs,
+    fontWeight: '800',
+  },
   section: {
     paddingHorizontal: spacing.md,
     marginTop: spacing.lg,
   },
+  sectionPanel: {
+    borderRadius: borderRadius.lg,
+    borderWidth: 1,
+    backgroundColor: alpha(colors.surface, 0.62),
+    overflow: 'hidden',
+    shadowColor: colors.text,
+    shadowOpacity: 0.08,
+    shadowRadius: 12,
+    elevation: 4,
+  },
+  sectionPanelInner: {
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.md,
+    zIndex: 2,
+  },
+  sectionBody: { flexShrink: 1 },
+  sectionSweep: {
+    position: 'absolute',
+    top: 0,
+    bottom: 0,
+    width: 110,
+    zIndex: 0,
+    transform: [{ translateX: -SCREEN_WIDTH }],
+  },
+  sectionHairline: {
+    position: 'absolute',
+    top: 0,
+    left: spacing.md,
+    right: spacing.md,
+    height: 1,
+    zIndex: 1,
+  },
   sectionTitle: {
     color: colors.text,
     fontSize: fontSize.md,
-    fontWeight: '700',
-    marginBottom: spacing.sm,
+    fontWeight: '800',
+    letterSpacing: 0.3,
   },
   sectionHeaderRow: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
+    marginBottom: spacing.sm,
+  },
+  sectionTitleCluster: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm,
+    flexShrink: 1,
+  },
+  sectionAccent: {
+    width: 4,
+    height: 18,
+    borderRadius: 2,
   },
   seeAll: {
     color: colors.primary,
@@ -955,6 +1833,46 @@ const styles = themed(() => ({
   mutedText: {
     color: colors.textDim,
     fontSize: fontSize.sm,
+  },
+  detailText: {
+    color: colors.textMuted,
+    fontSize: fontSize.sm,
+    flexBasis: '45%',
+    flexGrow: 1,
+  },
+  rankChip: {
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.xs,
+    borderRadius: borderRadius.full,
+    backgroundColor: colors.surface,
+    borderWidth: 0.5,
+    borderColor: colors.border,
+  },
+  rankText: {
+    color: colors.textMuted,
+    fontSize: fontSize.xs,
+    fontWeight: '600',
+    textAlign: 'center',
+  },
+  staffChip: {
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.xs,
+    borderRadius: borderRadius.md,
+    backgroundColor: colors.surface,
+    borderWidth: 0.5,
+    borderColor: colors.border,
+    alignItems: 'center',
+  },
+  staffRole: {
+    color: colors.textDim,
+    fontSize: 9,
+    marginTop: 2,
+    textAlign: 'center',
+  },
+  comingSoonText: {
+    color: colors.primary,
+    fontSize: fontSize.xs,
+    marginTop: spacing.xs,
   },
   signInPrompt: {
     padding: spacing.md,
@@ -1089,8 +2007,7 @@ const styles = themed(() => ({
   actionGrid: {
     flexDirection: 'row',
     gap: spacing.sm,
-    paddingHorizontal: spacing.md,
-    marginTop: spacing.lg,
+    marginTop: spacing.xs,
   },
   actionCard: {
     flex: 1,
@@ -1111,10 +2028,73 @@ const styles = themed(() => ({
     fontSize: 10,
     fontWeight: '600',
   },
-  dubWrap: {
+  trailerCard: {
     flexDirection: 'row',
-    flexWrap: 'wrap',
+    alignItems: 'center',
     gap: spacing.sm,
+    padding: spacing.sm,
+    borderRadius: borderRadius.lg,
+    backgroundColor: colors.surface,
+    borderWidth: 0.5,
+    borderColor: colors.border,
+  },
+  trailerThumb: {
+    width: 104,
+    height: 66,
+    borderRadius: borderRadius.md,
+    backgroundColor: colors.surfaceLight,
+  },
+  trailerFallback: {
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  trailerFallbackText: {
+    color: colors.primary,
+    fontSize: 24,
+    fontWeight: '800',
+  },
+  trailerCopy: { flex: 1 },
+  trailerTitle: {
+    color: colors.text,
+    fontSize: fontSize.sm,
+    fontWeight: '800',
+  },
+  trailerSub: {
+    color: colors.textDim,
+    fontSize: 10,
+    marginTop: 2,
+  },
+  trailerArrow: {
+    color: colors.primary,
+    fontSize: 20,
+    fontWeight: '700',
+  },
+  guideCard: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm,
+    padding: spacing.md,
+    borderRadius: borderRadius.lg,
+    backgroundColor: colors.surface,
+    borderWidth: 0.5,
+    borderColor: colors.border,
+  },
+  guideCopy: { flex: 1 },
+  guideTitle: {
+    color: colors.text,
+    fontSize: fontSize.sm,
+    fontWeight: '800',
+  },
+  guideSub: {
+    color: colors.textMuted,
+    fontSize: 10,
+    marginTop: 3,
+    lineHeight: 15,
+  },
+  guideCta: {
+    color: colors.primary,
+    fontSize: fontSize.xs,
+    fontWeight: '800',
   },
   dubBadge: {
     borderWidth: 1,
@@ -1130,43 +2110,6 @@ const styles = themed(() => ({
     color: colors.textDim,
     fontSize: fontSize.xs,
     marginTop: spacing.sm,
-  },
-  watchList: {
-    marginTop: spacing.sm,
-    gap: spacing.sm,
-  },
-  watchRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: spacing.sm,
-    padding: spacing.md,
-    borderRadius: borderRadius.md,
-    backgroundColor: colors.surface,
-    borderWidth: 0.5,
-    borderColor: colors.border,
-  },
-  watchRowBody: {
-    flex: 1,
-  },
-  watchPlatform: {
-    color: colors.primary,
-    fontSize: 11,
-    fontWeight: '800',
-    textTransform: 'uppercase',
-    letterSpacing: 0.6,
-  },
-  watchTitle: {
-    color: colors.text,
-    fontSize: fontSize.sm,
-    fontWeight: '600',
-    marginTop: 2,
-    lineHeight: 18,
-  },
-  watchAction: {
-    color: colors.secondary,
-    fontSize: fontSize.xs,
-    fontWeight: '800',
   },
   charScroll: {
     gap: spacing.sm,
@@ -1278,5 +2221,363 @@ const styles = themed(() => ({
     fontWeight: '600',
     marginTop: spacing.xs,
     lineHeight: 16,
+  },
+
+  /* Cinematic detail redesign */
+  likeButton: {
+    flex: 1,
+  },
+  statGrid: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: spacing.sm,
+  },
+  statTile: {
+    flexBasis: '46%',
+    flexGrow: 1,
+    padding: spacing.md,
+    borderRadius: borderRadius.md,
+    backgroundColor: colors.surface,
+    borderWidth: 0.5,
+    borderColor: colors.border,
+  },
+  statValue: {
+    color: colors.text,
+    fontSize: fontSize.lg,
+    fontWeight: '800',
+  },
+  statLabel: {
+    color: colors.textDim,
+    fontSize: 10,
+    letterSpacing: 0.4,
+    marginTop: 2,
+  },
+  synopsisPanel: {
+    padding: spacing.md,
+    borderRadius: borderRadius.md,
+    backgroundColor: colors.surface,
+    borderWidth: 0.5,
+    borderColor: colors.border,
+    borderLeftWidth: 3,
+  },
+  synopsisEyebrow: {
+    fontSize: 10,
+    fontWeight: '900',
+    letterSpacing: 1.2,
+    marginBottom: spacing.xs,
+  },
+  detailGrid: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: spacing.sm,
+  },
+  detailTile: {
+    flexBasis: '45%',
+    flexGrow: 1,
+    padding: spacing.sm,
+    borderRadius: borderRadius.sm,
+    backgroundColor: colors.surface,
+    borderWidth: 0.5,
+    borderColor: colors.border,
+  },
+  detailLabel: {
+    color: colors.textDim,
+    fontSize: 10,
+    letterSpacing: 0.3,
+  },
+  detailValue: {
+    color: colors.text,
+    fontSize: fontSize.xs,
+    fontWeight: '700',
+    marginTop: 3,
+  },
+  studioChip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  studioMark: {
+    color: colors.secondary,
+    fontSize: 9,
+  },
+  tagChip: {
+    backgroundColor: 'rgba(255,255,255,0.04)',
+    borderColor: colors.border,
+  },
+  trailerGlow: {
+    borderRadius: borderRadius.lg,
+  },
+  watchWrap: {
+    gap: spacing.sm,
+  },
+  watchCard: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm,
+    padding: spacing.sm,
+    borderRadius: borderRadius.md,
+    backgroundColor: colors.surface,
+    borderWidth: 0.5,
+    borderColor: colors.border,
+  },
+  watchIcon: {
+    width: 40,
+    height: 40,
+    borderRadius: borderRadius.full,
+    borderWidth: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    shadowOpacity: 0.35,
+    shadowRadius: 8,
+    elevation: 4,
+  },
+  watchIconText: {
+    fontSize: 15,
+    fontWeight: '800',
+  },
+  dubWrap: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: spacing.sm,
+  },
+  dubCurrent: {
+    marginTop: spacing.sm,
+  },
+  dubCurrentText: {
+    color: colors.secondary,
+    fontSize: fontSize.xs,
+    fontWeight: '700',
+  },
+  dubNote: {
+    color: colors.textDim,
+    fontSize: fontSize.xs,
+    marginTop: spacing.sm,
+  },
+  dubCastScroll: {
+    gap: spacing.sm,
+  },
+  distWrap: {
+    gap: spacing.sm,
+  },
+  distRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm,
+  },
+  distLabel: {
+    width: 76,
+    color: colors.textMuted,
+    fontSize: fontSize.xs,
+    fontWeight: '700',
+  },
+  distTrack: {
+    flex: 1,
+    height: 8,
+    borderRadius: borderRadius.full,
+    backgroundColor: colors.surfaceLight,
+    overflow: 'hidden',
+  },
+  distFill: {
+    height: '100%',
+    borderRadius: borderRadius.full,
+  },
+  distValue: {
+    width: 72,
+    textAlign: 'right',
+    color: colors.textDim,
+    fontSize: 10,
+  },
+  mediaScroll: {
+    gap: spacing.md,
+    paddingRight: spacing.md,
+  },
+  mediaGlow: {
+    borderRadius: borderRadius.md,
+  },
+  mediaCard: {
+    width: 132,
+    padding: 6,
+    borderRadius: borderRadius.md,
+    backgroundColor: colors.surface,
+    borderWidth: 0.5,
+    borderColor: colors.border,
+  },
+  mediaCardFeatured: {
+    borderColor: colors.primary,
+  },
+  mediaPoster: {
+    width: '100%',
+    height: 178,
+    borderRadius: borderRadius.sm,
+    backgroundColor: colors.surfaceLight,
+  },
+  mediaScoreBadge: {
+    position: 'absolute',
+    top: 12,
+    right: 12,
+    paddingHorizontal: 6,
+    paddingVertical: 2,
+    borderRadius: borderRadius.sm,
+  },
+  mediaScoreText: {
+    color: '#0a0a0f',
+    fontSize: 10,
+    fontWeight: '900',
+  },
+  mediaRankBadge: {
+    position: 'absolute',
+    top: 12,
+    left: 12,
+    paddingHorizontal: 6,
+    paddingVertical: 2,
+    borderRadius: borderRadius.sm,
+  },
+  mediaRankText: {
+    color: '#0a0a0f',
+    fontSize: 9,
+    fontWeight: '900',
+  },
+  mediaName: {
+    color: colors.text,
+    fontSize: fontSize.xs,
+    fontWeight: '800',
+    marginTop: spacing.xs,
+    lineHeight: 16,
+  },
+  mediaMeta: {
+    color: colors.textDim,
+    fontSize: 10,
+    marginTop: 2,
+  },
+  personScroll: {
+    gap: spacing.md,
+    paddingRight: spacing.md,
+  },
+  personCard: {
+    width: 108,
+    alignItems: 'center',
+  },
+  personImage: {
+    width: 92,
+    height: 92,
+    borderRadius: borderRadius.full,
+    borderWidth: 2,
+    backgroundColor: colors.surfaceLight,
+  },
+  personBadge: {
+    position: 'absolute',
+    top: 0,
+    right: 6,
+    paddingHorizontal: 6,
+    paddingVertical: 2,
+    borderRadius: borderRadius.full,
+  },
+  personBadgeText: {
+    color: '#0a0a0f',
+    fontSize: 9,
+    fontWeight: '900',
+  },
+  personName: {
+    color: colors.text,
+    fontSize: fontSize.xs,
+    fontWeight: '800',
+    marginTop: spacing.sm,
+    textAlign: 'center',
+    lineHeight: 15,
+  },
+  personSubtitle: {
+    color: colors.textDim,
+    fontSize: 10,
+    marginTop: 2,
+    textAlign: 'center',
+    lineHeight: 14,
+  },
+  charCardV2: {
+    width: 124,
+    padding: 6,
+    borderRadius: borderRadius.md,
+    backgroundColor: colors.surface,
+    borderWidth: 0.5,
+    borderColor: colors.border,
+  },
+  charImageV2: {
+    width: '100%',
+    height: 152,
+    borderRadius: borderRadius.sm,
+    backgroundColor: colors.surfaceLight,
+  },
+  vaRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    marginTop: 6,
+  },
+  vaAvatar: {
+    width: 26,
+    height: 26,
+    borderRadius: borderRadius.full,
+    borderWidth: 1,
+    borderColor: colors.border,
+    backgroundColor: colors.surfaceLight,
+  },
+  vaLabel: {
+    flex: 1,
+    color: colors.textMuted,
+    fontSize: 10,
+  },
+  charNameV2: {
+    color: colors.text,
+    fontSize: fontSize.xs,
+    fontWeight: '800',
+    marginTop: spacing.xs,
+    lineHeight: 15,
+  },
+  charRoleV2: {
+    color: colors.primary,
+    fontSize: 10,
+    marginTop: 2,
+  },
+  reviewPostButton: {
+    alignItems: 'center',
+  },
+  discussionLink: {
+    color: colors.textDim,
+    fontSize: fontSize.xs,
+    marginTop: spacing.sm,
+  },
+  modalContainer: {
+    flex: 1,
+  },
+  modalHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: spacing.md,
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.sm,
+  },
+  modalTitle: {
+    flex: 1,
+    color: colors.text,
+    fontSize: fontSize.sm,
+    fontWeight: '800',
+  },
+  modalClose: {
+    fontSize: fontSize.xs,
+    fontWeight: '800',
+  },
+  modalPlayer: {
+    flex: 1,
+    backgroundColor: '#000',
+  },
+  modalWebView: {
+    flex: 1,
+    backgroundColor: '#000',
+  },
+  modalLoading: {
+    ...StyleSheet.absoluteFillObject,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: '#05050a',
   },
 }));

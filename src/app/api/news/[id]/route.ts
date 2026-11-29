@@ -43,7 +43,7 @@ export async function GET(
 
   return NextResponse.json({ item: { ...item, image } }, {
     headers: {
-      "Cache-Control": "public, s-maxage=600, stale-while-revalidate=1800",
+      "Cache-Control": "public, s-maxage=604800, stale-while-revalidate=2592000",
     },
   });
 }

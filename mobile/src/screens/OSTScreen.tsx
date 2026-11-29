@@ -13,6 +13,7 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useNavigation } from '@react-navigation/native';
 import { useTheme } from '../hooks/useTheme';
+import { useReducedMotion } from '../hooks/useReducedMotion';
 import { api } from '../services/api';
 import { OSTEntry } from '../types';
 import ScreenHeader from '../components/ScreenHeader';
@@ -39,17 +40,24 @@ const TYPE_COLOR: Record<string, string> = {
 
 function Vinyl({ color }: { color: string }) {
   const spin = useRef(new Animated.Value(0)).current;
+  const reducedMotion = useReducedMotion();
 
   useEffect(() => {
-    Animated.loop(
+    if (reducedMotion) {
+      spin.setValue(0);
+      return;
+    }
+    const loop = Animated.loop(
       Animated.timing(spin, {
         toValue: 1,
         duration: 5000,
         easing: Easing.linear,
         useNativeDriver: true,
       })
-    ).start();
-  }, [spin]);
+    );
+    loop.start();
+    return () => loop.stop();
+  }, [reducedMotion, spin]);
 
   const rotate = spin.interpolate({ inputRange: [0, 1], outputRange: ['0deg', '360deg'] });
 

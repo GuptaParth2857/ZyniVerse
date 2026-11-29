@@ -12,7 +12,7 @@ import styles from "./anime-info.module.css";
 const ANIME_PAGE_REVALIDATE = 604800;
 // Next's build-time segment-config parser only accepts a literal here, so keep
 // the shared constant for fetch TTLs and repeat the literal for the segment.
-export const revalidate = 604800;
+export const revalidate = 604800; // 7 days - capped to stay inside the ISR write budget
 
 // No generateStaticParams on purpose: prerendering anime pages at build
 // fires `getAnimeDetailFull` (an AniList Media query) per page — 60+ calls on
@@ -57,7 +57,7 @@ async function PopularAnimeLinks() {
   );
 }
 
-const BASE_URL = process.env.NEXT_PUBLIC_BASE_URL || "https://zyverse.in";
+const BASE_URL = process.env.NEXT_PUBLIC_SOCIAL_BASE_URL || "https://zyverse.in";
 
 interface Props {
   params: Promise<{ id: string }>;

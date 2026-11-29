@@ -8,11 +8,11 @@ import {
   TouchableOpacity,
   RefreshControl,
   Animated,
-  Alert,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useNavigation } from '@react-navigation/native';
 import { useTheme } from '../hooks/useTheme';
+import { useReducedMotion } from '../hooks/useReducedMotion';
 import { api } from '../services/api';
 import { LiveDubEntry, LiveDubSource } from '../types';
 import ScreenHeader from '../components/ScreenHeader';
@@ -20,7 +20,6 @@ import PressableScale from '../components/PressableScale';
 import FadeInView from '../components/FadeInView';
 import { spacing, borderRadius } from '../theme';
 import { timeAgo, cleanText } from '../utils/helpers';
-import { openTrustedExternalUrl } from '../utils/safeLinks';
 
 const LANG_COLOR: Record<string, string> = {
   Hindi: '#ff9933',
@@ -81,13 +80,18 @@ function Thumb({ entry, color }: { entry: LiveDubEntry; color: string }) {
 
 function SkeletonCard({ colors }: { colors: any }) {
   const shimmer = useRef(new Animated.Value(0)).current;
+  const reducedMotion = useReducedMotion();
   useEffect(() => {
+    if (reducedMotion) {
+      shimmer.setValue(0);
+      return;
+    }
     const loop = Animated.loop(
       Animated.timing(shimmer, { toValue: 1, duration: 1100, useNativeDriver: true })
     );
     loop.start();
     return () => loop.stop();
-  }, [shimmer]);
+  }, [reducedMotion, shimmer]);
   return (
     <Animated.View
       style={[
@@ -159,10 +163,8 @@ export default function LiveDubsScreen() {
 
   const total = useMemo(() => sources.reduce((acc, s) => acc + s.entries.length, 0), [sources]);
 
-  const openEntry = async (entry: LiveDubEntry) => {
-    const opened = await openTrustedExternalUrl(entry.url);
-    if (opened) return;
-    Alert.alert('Watch link', 'An official watch link is not available for this episode yet.');
+  const openEntry = (entry: LiveDubEntry) => {
+    navigation.navigate('Browse', { search: entry.title, title: entry.title });
   };
 
   return (

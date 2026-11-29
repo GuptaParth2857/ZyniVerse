@@ -25,7 +25,7 @@ export async function GET(req: Request) {
     const data = await fetcher(perPage, page, type);
     return Response.json(data, {
       headers: {
-        "Cache-Control": "public, s-maxage=300, stale-while-revalidate=600",
+        "Cache-Control": "public, s-maxage=604800, stale-while-revalidate=2592000",
       },
     });
   } catch {

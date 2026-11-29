@@ -19,27 +19,25 @@ export default function ScheduleEmbedPage() {
   }, []);
 
   return (
-    <html lang="en">
-      <head>
-        <meta name="viewport" content="width=device-width, initial-scale=1" />
-        <link
-          href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap"
-          rel="stylesheet"
-        />
-        <style>{`.embed-link:hover{background:rgba(41,242,224,0.05)}`}</style>
-      </head>
-      <body
-        style={{
-          margin: 0,
-          padding: 0,
-          background: "#0a0a0f",
-          color: "#f0eef8",
-          fontFamily: "Inter, sans-serif",
-          fontSize: 13,
-          lineHeight: 1.5,
-        }}
-      >
-        <div style={{ padding: 12, display: "flex", flexDirection: "column", gap: 6 }}>
+    <div
+      data-embed-page
+      style={{
+        minHeight: "100vh",
+        margin: 0,
+        padding: 0,
+        background: "#0a0a0f",
+        color: "#f0eef8",
+        fontFamily: "Inter, sans-serif",
+        fontSize: 13,
+        lineHeight: 1.5,
+      }}
+    >
+      <link
+        href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap"
+        rel="stylesheet"
+      />
+      <style>{`.embed-link:hover{background:rgba(41,242,224,0.05)}`}</style>
+      <div style={{ padding: 12, display: "flex", flexDirection: "column", gap: 6 }}>
           <div
             style={{
               fontSize: 11,
@@ -141,8 +139,7 @@ export default function ScheduleEmbedPage() {
               </a>
             ))
           )}
-        </div>
-      </body>
-    </html>
+      </div>
+    </div>
   );
 }

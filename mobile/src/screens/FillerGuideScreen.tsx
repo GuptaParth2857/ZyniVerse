@@ -9,6 +9,7 @@ import {
 import { useNavigation, useRoute } from '@react-navigation/native';
 import { colors, themed, spacing, fontSize, borderRadius } from '../theme';
 import { useTheme } from '../hooks/useTheme';
+import AmbientGlow from '../components/cinematic/AmbientGlow';
 import { getEpisodeTypeColor } from '../utils/helpers';
 import FillerProgress from '../components/FillerProgress';
 import FadeInView from '../components/FadeInView';
@@ -188,8 +189,10 @@ export default function FillerGuideScreen() {
   };
 
   return (
-    <ScrollView
-      style={[styles.container, { backgroundColor: colors.background }]}
+    <View style={{ flex: 1, backgroundColor: colors.background }}>
+      <AmbientGlow tint={primaryAccent} tintAlt="#fbbf24" intensity={0.7} />
+      <ScrollView
+      style={[styles.container, { backgroundColor: 'transparent' }]}
       showsVerticalScrollIndicator={false}
       refreshControl={
         <RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={primaryAccent} />
@@ -257,7 +260,8 @@ export default function FillerGuideScreen() {
       )}
 
       <View style={{ height: spacing.xxl }} />
-    </ScrollView>
+      </ScrollView>
+    </View>
   );
 }
 

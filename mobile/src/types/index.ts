@@ -103,6 +103,51 @@ export interface AnimeTag {
   isMediaSpoiler?: boolean;
 }
 
+export interface AnimeRanking {
+  id?: number;
+  rank: number;
+  type?: string | null;
+  format?: string | null;
+  year?: number | null;
+  season?: string | null;
+  allTime?: boolean | null;
+  context?: string | null;
+}
+
+export interface AnimeRelationEdge {
+  id?: number;
+  relationType?: string | null;
+  node: Anime;
+}
+
+export interface AnimeRecommendationEdge {
+  rating?: number | null;
+  mediaRecommendation?: Anime | null;
+}
+
+export interface AnimeStaffEdge {
+  role?: string | null;
+  node: {
+    id: number;
+    name?: { full?: string | null; native?: string | null } | null;
+    image?: { large?: string | null; medium?: string | null } | null;
+    languageV2?: string | null;
+  };
+}
+
+export interface AnimeStats {
+  scoreDistribution?: { score?: number | null; amount?: number | null }[];
+  statusDistribution?: { status?: string | null; amount?: number | null }[];
+}
+
+/** Verified Indian dub cast rows from the website's curated voice-actor dataset. */
+export interface IndianDubRole {
+  characterName: string;
+  language: string;
+  roleType: 'main' | 'supporting' | 'guest';
+  actor: { id: number; name: string; image: string };
+}
+
 export interface Anime {
   id: number;
   idMal?: number | null;
@@ -115,9 +160,18 @@ export interface Anime {
   status?: string | null;
   season?: string | null;
   seasonYear?: number | null;
+  seasonInt?: number | null;
   format?: string | null;
+  countryOfOrigin?: string | null;
+  isLicensed?: boolean | null;
+  source?: string | null;
   genres?: string[];
   tags?: AnimeTag[];
+  rankings?: AnimeRanking[];
+  relations?: { edges?: AnimeRelationEdge[] } | null;
+  recommendations?: { edges?: AnimeRecommendationEdge[] } | null;
+  staff?: { edges?: AnimeStaffEdge[] } | null;
+  stats?: AnimeStats | null;
   studios?: { nodes?: AnimeStudio[] } | AnimeStudio[];
   averageScore?: number | null;
   meanScore?: number | null;
@@ -130,7 +184,12 @@ export interface Anime {
   siteUrl?: string | null;
   trailer?: AnimeTrailer | null;
   nextAiringEpisode?: { episode: number; airingAt: number } | null;
-  streamingEpisodes?: { title: string; url: string }[];
+  streamingEpisodes?: {
+    title?: string | null;
+    url?: string | null;
+    site?: string | null;
+    thumbnail?: string | null;
+  }[];
   externalLinks?: { site?: string | null; url: string; type?: string | null; language?: string | null }[];
   type?: string | null;
   chapters?: number | null;
@@ -204,6 +263,23 @@ export interface DubStatus {
   hindi?: { available: boolean; platform?: string };
   tamil?: { available: boolean; platform?: string };
   telugu?: { available: boolean; platform?: string };
+}
+
+/** Response from the website's cached, public dub-language check. */
+export interface AnimeDubStatusResponse {
+  success: boolean;
+  error?: string;
+  available: string[];
+  details: {
+    hasEnglish: boolean;
+    hasHindi: boolean;
+    hasTamil: boolean;
+    hasTelugu: boolean;
+    hasMalayalam: boolean;
+    hasBengali: boolean;
+    isCurrentSeason: boolean;
+    comingSoonLanguages: string[];
+  };
 }
 
 export type DubScheduleLanguage = 'english' | 'hindi' | 'tamil' | 'telugu' | 'all';

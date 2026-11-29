@@ -92,7 +92,13 @@ export async function GET(request: NextRequest) {
       const fromId = Number(url.searchParams.get("fromId"));
       const toId = Number(url.searchParams.get("toId"));
       const order = url.searchParams.get("order") || "top";
-      const where = fromId ? { fromMediaId: fromId } : toId ? { toMediaId: toId } : undefined;
+      // The detail widget only shows "recommend this title" picks, where the
+      // source and destination are the same anime (derived from the route).
+      const where = fromId
+        ? { fromMediaId: fromId, toMediaId: fromId }
+        : toId
+          ? { toMediaId: toId }
+          : undefined;
       const recs = await prisma.mediaRecommendation.findMany({
         where,
         orderBy: order === "new" ? { createdAt: "desc" } : { upvotes: "desc" },
@@ -144,16 +150,20 @@ export async function POST(request: NextRequest) {
   }
 
   const body = await request.json();
-  const fromMediaId = Number(body.fromMediaId);
-  const fromTitle = String(body.fromTitle || "").trim();
-  const fromType = body.fromType || "ANIME";
-  const toMediaId = Number(body.toMediaId);
-  const toTitle = String(body.toTitle || "").trim();
-  const toType = body.toType || "ANIME";
+  // "Recommend this anime" rows are self-referential. Legacy from/to payloads
+  // are still accepted so already-posted clients keep working.
+  const mediaId = Number(body.mediaId ?? body.fromMediaId);
+  const mediaTitle = String(body.mediaTitle ?? body.fromTitle ?? "").trim();
   const meaning = String(body.meaning || "").trim();
+  const fromMediaId = mediaId;
+  const toMediaId = mediaId;
+  const fromTitle = mediaTitle;
+  const toTitle = mediaTitle;
+  const fromType = body.fromType || "ANIME";
+  const toType = body.toType || "ANIME";
 
-  if (!fromMediaId || !toMediaId || !toTitle || !meaning) {
-    return NextResponse.json({ error: "fromMediaId, toMediaId, toTitle and meaning required" }, { status: 400 });
+  if (!mediaId || !mediaTitle || !meaning) {
+    return NextResponse.json({ error: "mediaId, mediaTitle and meaning required" }, { status: 400 });
   }
   if (meaning.length > 500) {
     return NextResponse.json({ error: "Meaning too long (max 500 chars)" }, { status: 400 });

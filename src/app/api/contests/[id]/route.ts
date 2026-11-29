@@ -7,7 +7,7 @@ import { NextRequest, NextResponse } from "next/server";
 // cached anonymous body from being served to a signed-in member (whose vote
 // state is part of the payload), while the authed branch stays uncacheable.
 const ANON_CACHE_HEADERS = {
-  "Cache-Control": "public, s-maxage=30, stale-while-revalidate=180",
+  "Cache-Control": "public, s-maxage=604800, stale-while-revalidate=2592000",
   Vary: "Cookie",
 };
 

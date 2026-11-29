@@ -48,7 +48,7 @@ async function GET_inner(req: NextRequest) {
       title: mediaTitle || null,
       links,
     },
-    { headers: { "Cache-Control": "public, s-maxage=600, stale-while-revalidate=3600" } }
+    { headers: { "Cache-Control": "public, s-maxage=604800, stale-while-revalidate=2592000" } }
   );
 }
 

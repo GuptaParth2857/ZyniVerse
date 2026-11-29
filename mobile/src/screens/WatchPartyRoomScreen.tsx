@@ -16,6 +16,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useNavigation, useRoute } from '@react-navigation/native';
 import { WebView } from 'react-native-webview';
 import { useTheme } from '../hooks/useTheme';
+import { useReducedMotion } from '../hooks/useReducedMotion';
 import { api, getCurrentUser } from '../services/api';
 import { User, WatchParty, WatchPartyMessage, WatchPartySyncState } from '../types';
 import ScreenHeader from '../components/ScreenHeader';
@@ -97,14 +98,20 @@ function buildVideoHtml(rawUrl: string): string {
 /* Local floating emoji — reactions are a room vibe, not stored state. */
 function FloatingEmoji({ emoji, x, onDone }: { emoji: string; x: number; onDone: () => void }) {
   const t = useRef(new Animated.Value(0)).current;
+  const reducedMotion = useReducedMotion();
   useEffect(() => {
+    if (reducedMotion) {
+      t.setValue(1);
+      onDone();
+      return;
+    }
     Animated.timing(t, {
       toValue: 1,
       duration: 1500,
       easing: Easing.out(Easing.quad),
       useNativeDriver: true,
     }).start(onDone);
-  }, [t, onDone]);
+  }, [onDone, reducedMotion, t]);
   return (
     <Animated.Text
       style={{
@@ -152,8 +159,13 @@ export default function WatchPartyRoomScreen() {
   const joinedRef = useRef(false);
   const mountedRef = useRef(true);
   const heroPulse = useRef(new Animated.Value(0)).current;
+  const reducedMotion = useReducedMotion();
 
   useEffect(() => {
+    if (reducedMotion) {
+      heroPulse.setValue(0);
+      return;
+    }
     const loop = Animated.loop(
       Animated.sequence([
         Animated.timing(heroPulse, {
@@ -172,7 +184,7 @@ export default function WatchPartyRoomScreen() {
     );
     loop.start();
     return () => loop.stop();
-  }, [heroPulse]);
+  }, [heroPulse, reducedMotion]);
 
   const isHost = !!user && !!party && user.id === party.hostId;
   const status = statusMeta(party?.status);

@@ -18,6 +18,7 @@ import AnimeCard, { GRID_CARD_WIDTH } from '../components/AnimeCard';
 import ErrorView from '../components/ErrorView';
 import LoadingSpinner from '../components/LoadingSpinner';
 import FadeInView from '../components/FadeInView';
+import AmbientGlow from '../components/cinematic/AmbientGlow';
 
 type SortKey = 'POPULARITY_DESC' | 'SCORE_DESC' | 'START_DATE_DESC';
 
@@ -159,12 +160,14 @@ export default function BrowseScreen() {
   }
 
   return (
-    <FlatList
+    <View style={{ flex: 1, backgroundColor: colors.background }}>
+      <AmbientGlow tint={colors.primary || '#22d3ee'} tintAlt="#a855f7" intensity={0.7} />
+      <FlatList
       data={items}
       keyExtractor={(item) => String(item.id)}
       numColumns={2}
       columnWrapperStyle={styles.column}
-      style={[styles.container, { backgroundColor: colors.background }]}
+      style={[styles.container, { backgroundColor: 'transparent' }]}
       contentContainerStyle={{
         paddingHorizontal: spacing.md,
         paddingTop: spacing.sm,
@@ -203,7 +206,8 @@ export default function BrowseScreen() {
           </TouchableOpacity>
         </View>
       }
-    />
+      />
+    </View>
   );
 }
 

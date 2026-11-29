@@ -5,7 +5,7 @@ import { auth } from "@/lib/auth";
 import { getTournamentRounds } from "@/lib/character-tournaments";
 import TournamentDetail, { type TournamentDetail as TournamentDetailData } from "./client";
 
-const BASE = process.env.NEXT_PUBLIC_BASE_URL || "https://zyverse.in";
+const BASE = process.env.NEXT_PUBLIC_SOCIAL_BASE_URL || "https://zyverse.in";
 
 const getView = cache((id: string) => getTournamentRounds(id));
 

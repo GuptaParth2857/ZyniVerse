@@ -12,6 +12,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useNavigation } from '@react-navigation/native';
 import { colors, themed, spacing, fontSize, borderRadius } from '../theme';
 import { useTheme } from '../hooks/useTheme';
+import AmbientGlow from '../components/cinematic/AmbientGlow';
 import { api } from '../services/api';
 import { DubEntry, DubScheduleLanguage, DubScheduleResponse } from '../types';
 import { getPreferredDubLanguage } from '../services/prefs';
@@ -226,8 +227,10 @@ export default function DubbedScreen() {
   const total = counts?.total || 0;
 
   return (
-    <ScrollView
-      style={[styles.container, { backgroundColor: colors.background }]}
+    <View style={{ flex: 1, backgroundColor: colors.background }}>
+      <AmbientGlow tint={primaryAccent} tintAlt="#22d3ee" intensity={0.7} />
+      <ScrollView
+      style={[styles.container, { backgroundColor: 'transparent' }]}
       contentContainerStyle={{ paddingBottom: insets.bottom + spacing.xxl }}
       showsVerticalScrollIndicator={false}
       refreshControl={
@@ -336,7 +339,8 @@ export default function DubbedScreen() {
           <Text style={styles.settingsLinkText}>Set your preferred dub language in Settings →</Text>
         </TouchableOpacity>
       </FadeInView>
-    </ScrollView>
+      </ScrollView>
+    </View>
   );
 }
 

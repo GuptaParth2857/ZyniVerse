@@ -12,7 +12,7 @@ export function generateStaticParams() {
 
 export async function generateMetadata({ params }: { params: Promise<{ id: string }> }): Promise<Metadata> {
   const { id } = await params;
-  const baseUrl = process.env.NEXT_PUBLIC_BASE_URL || "https://zyverse.in";
+  const baseUrl = process.env.NEXT_PUBLIC_SOCIAL_BASE_URL || "https://zyverse.in";
   try {
     const { getVoiceActor } = await import("@/lib/voice-actors");
     const actor = await getVoiceActor(parseInt(id));

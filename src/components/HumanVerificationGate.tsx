@@ -4,10 +4,12 @@ import { usePathname, useRouter } from "next/navigation";
 import {
   HUMAN_VERIFICATION_EVENT,
   HUMAN_VERIFICATION_KEY,
+  HUMAN_VERIFICATION_TTL_MS,
+  HUMAN_VERIFIED_EVENT,
+  markHumanVerified,
 } from "@/lib/safe-json";
 
-const TTL = 24 * 60 * 60 * 1000;
-const HUMAN_VERIFIED_EVENT = "zyni:human-verified";
+const TTL = HUMAN_VERIFICATION_TTL_MS;
 
 async function sha256Hex(input: string): Promise<string> {
   const enc = new TextEncoder();
@@ -53,6 +55,16 @@ export default function HumanVerificationGate() {
   const [requiredByEvent, setRequiredByEvent] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
+  // Server snapshot must stay "verified" to match SSR, but the real localStorage
+  // value can only be read after hydration. Flip this once mounted so the gate
+  // actually renders on a first visit instead of staying invisible forever.
+  const [hydrated, setHydrated] = useState(false);
+
+  useEffect(() => {
+    // One intentional post-hydration render is required to read localStorage.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setHydrated(true);
+  }, []);
 
   // External "verification required" signals must override a still-valid flag.
   useEffect(() => {
@@ -67,8 +79,20 @@ export default function HumanVerificationGate() {
   const verified = useSyncExternalStore(
     subscribe,
     () => isGateExempt(pathname) || (!requiredByEvent && isVerified()),
-    () => true,
+    () => !hydrated || isGateExempt(pathname) || (!requiredByEvent && isVerified()),
   );
+
+  // Keep the pre-hydration class in sync so a late 403 can bring the gate back
+  // and a successful check can make sure the splash gate never lingers. Before
+  // hydration, leave the bootstrap class alone so the splash cannot flash back.
+  useEffect(() => {
+    if (!hydrated) return;
+    if (verified) {
+      document.documentElement.removeAttribute("data-zyni-human-gate");
+    } else {
+      document.documentElement.setAttribute("data-zyni-human-gate", "");
+    }
+  }, [verified, hydrated]);
 
   const onVerify = useCallback(async () => {
     setLoading(true);
@@ -89,13 +113,8 @@ export default function HumanVerificationGate() {
         body: JSON.stringify({ answer }),
       });
       if (!res.ok) throw new Error("failed");
-      try {
-        localStorage.setItem(HUMAN_VERIFICATION_KEY, String(Date.now()));
-      } catch {
-        /* storage can be disabled; the session still verifies */
-      }
       setRequiredByEvent(false);
-      window.dispatchEvent(new Event(HUMAN_VERIFIED_EVENT));
+      markHumanVerified();
       router.refresh();
     } catch {
       setError("Verification failed. Please try again.");

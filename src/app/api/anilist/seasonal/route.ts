@@ -12,6 +12,6 @@ export const GET = anilistRoute(async (req) => {
   const perPage = Math.min(Number(url.searchParams.get("perPage")) || 50, 100);
   const data = await getSeasonal(year, season, perPage);
   return Response.json(data, {
-    headers: { "Cache-Control": "public, s-maxage=300, stale-while-revalidate=600" },
+    headers: { "Cache-Control": "public, s-maxage=604800, stale-while-revalidate=2592000" },
   });
 });

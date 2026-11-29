@@ -1,12 +1,12 @@
 import type { Metadata } from "next";
 import CosplayDetailPage from "./client";
 
-const SITE = process.env.NEXT_PUBLIC_BASE_URL || "https://zyverse.in";
+const SITE = process.env.NEXT_PUBLIC_SOCIAL_BASE_URL || "https://zyverse.in";
 
 // Next.js only enables on-demand ISR for a dynamic segment when
 // `generateStaticParams` exists. Empty array => no build-time prerender, but
 // hits after the first are served from the CDN instead of a billed Node render.
-export const revalidate = 172800;
+export const revalidate = 604800; // 7 days - capped to stay inside the ISR write budget
 
 export function generateStaticParams() {
   return [];
@@ -29,7 +29,7 @@ interface CosplayMeta {
 async function fetchCosplay(id: string): Promise<CosplayMeta | null> {
   try {
     const res = await fetch(`${SITE}/api/cosplay/${id}`, {
-      next: { revalidate: 21600 },
+      next: { revalidate: 604800 /* 7d data cache - capped to stay inside the ISR write budget */ },
     });
     if (!res.ok) return null;
     const data = await res.json();

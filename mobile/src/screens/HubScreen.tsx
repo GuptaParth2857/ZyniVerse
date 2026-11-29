@@ -61,7 +61,7 @@ const HUBS: Record<string, HubConfig> = {
   'watch-order': { endpoint: '/watch-order', itemsKey: 'orders', emoji: '🧭', title: 'Watch Order', subtitle: 'How to watch any series', accent: '#10b981' },
   'seasonal-tracker': { endpoint: '/seasonal-tracker', itemsKey: 'items', emoji: '📊', title: 'Season Tracker', subtitle: 'Keep up with airing shows', accent: '#a855f7' },
   'manga-releases': { endpoint: '/manga-releases', itemsKey: 'items', emoji: '📖', title: 'Manga Releases', subtitle: 'New chapters this week', accent: '#fb7185' },
-  'light-novels': { endpoint: '/light-novels', itemsKey: 'items', emoji: '📕', title: 'Light Novels', subtitle: 'Read the source', accent: '#e879f9' },
+  'light-novels': { endpoint: '/light-novels', itemsKey: 'items', emoji: '📕', title: 'Light Novels', subtitle: 'Read now', accent: '#e879f9' },
   bingo: { endpoint: '/bingo', itemsKey: 'cards', emoji: '🎯', title: 'Anime Bingo', subtitle: 'Play along', accent: '#f472b6' },
   premium: { endpoint: '/premium', itemsKey: 'plans', emoji: '💎', title: 'Premium', subtitle: 'Support ZyniVerse', accent: '#60a5fa' },
 };

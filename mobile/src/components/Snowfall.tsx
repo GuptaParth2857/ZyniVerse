@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useRef } from 'react';
 import { Animated, Dimensions, Easing, StyleSheet, View } from 'react-native';
+import { useReducedMotion } from '../hooks/useReducedMotion';
 
 const { width: SCREEN_W, height: SCREEN_H } = Dimensions.get('window');
 
@@ -49,8 +50,10 @@ export default function Snowfall({
 }) {
   const flakes = useMemo(() => buildFlakes(count), [count]);
   const values = useRef(flakes.map((f) => new Animated.Value(f.start))).current;
+  const reducedMotion = useReducedMotion();
 
   useEffect(() => {
+    if (reducedMotion) return;
     const animations = values.map((value, index) => {
       const flake = flakes[index];
       const loop = Animated.loop(
@@ -73,7 +76,7 @@ export default function Snowfall({
     });
 
     return () => animations.forEach((a) => a.stop());
-  }, [flakes, values]);
+  }, [flakes, reducedMotion, values]);
 
   return (
     <View pointerEvents="none" style={StyleSheet.absoluteFill}>

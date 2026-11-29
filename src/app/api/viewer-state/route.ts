@@ -15,7 +15,7 @@ export const dynamic = "force-dynamic";
  *
  * The split:
  *   - the route itself answers with the public payload only and is cached by
- *     the CDN (`public, s-maxage=300`),
+ *     the CDN (`public, s-maxage=604800`),
  *   - this endpoint answers with the visitor's own state for a handful of ids
  *     and is never shared (`private`).
  *

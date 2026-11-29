@@ -5,6 +5,7 @@ import Link from "next/link";
 import Image from "next/image";
 import { useSession } from "next-auth/react";
 import { motion, AnimatePresence } from "framer-motion";
+import { cleanAnimeDescription } from "@/lib/text";
 
 interface PersonalizedHeroProps {
   fallbackItems?: MediaItem[];
@@ -39,11 +40,6 @@ interface AniListPageResponse {
 
 function bestTitle(t: MediaItem["title"]): string {
   return t.english || t.romaji || "Unknown";
-}
-
-function stripHtml(s: string | null): string {
-  if (!s) return "";
-  return s.replace(/<[^>]*>/g, "").slice(0, 160);
 }
 
 export default function PersonalizedHero({ fallbackItems = [], className = "" }: PersonalizedHeroProps) {
@@ -128,6 +124,7 @@ export default function PersonalizedHero({ fallbackItems = [], className = "" }:
 
   const active = displayItems[activeIdx % displayItems.length];
   const title = bestTitle(active.title);
+  const description = cleanAnimeDescription(active.description);
 
   const rootClass = className
     ? `w-full overflow-hidden bg-[var(--color-void)] ${className}`
@@ -166,7 +163,9 @@ export default function PersonalizedHero({ fallbackItems = [], className = "" }:
         </motion.div>
       </AnimatePresence>
 
-      <div className="relative z-10 mx-auto flex h-full max-w-7xl flex-col justify-end px-4 pb-12 sm:px-6">
+      {/* Reserve the right side for Hero3D's floating cards, which are
+          deliberately lifted above this personalized overlay on desktop. */}
+      <div className="relative z-10 mx-auto flex h-full max-w-7xl flex-col justify-end px-4 pb-12 sm:px-6 lg:pr-[28rem]">
         <AnimatePresence mode="wait">
           <motion.div
             key={active.id}
@@ -175,44 +174,68 @@ export default function PersonalizedHero({ fallbackItems = [], className = "" }:
             exit={{ opacity: 0, y: -20 }}
             transition={{ duration: 0.5 }}
           >
-            <span className="font-mono text-xs uppercase tracking-[0.3em] text-[var(--color-cyan)]">
-              {/* Live Discovery Platform */}
+            <span className="inline-flex items-center gap-2 rounded-full border border-white/20 bg-black/35 px-3 py-1 font-mono text-[10px] uppercase tracking-[0.25em] text-[var(--color-cyan)] backdrop-blur">
+              <span aria-hidden>✦</span>
+              {showPersonalized ? "Your pick" : "Trending now"}
             </span>
             {showPersonalized && genre && (
-              <p className="mb-2 mt-2 font-mono text-xs uppercase tracking-[0.2em] text-[var(--color-cyan)]">
-                Because you watched {genre}
+              <p className="mt-3 flex items-center gap-2 text-sm text-white/70">
+                <span className="h-px w-6 bg-[var(--color-cyan)]" aria-hidden />
+                Because you’re into{" "}
+                <strong className="font-semibold text-[var(--color-cyan)]">{genre}</strong>
               </p>
             )}
             <h1 className="font-display text-3xl font-bold sm:text-5xl lg:text-6xl drop-shadow-lg max-w-2xl">
               {title}
             </h1>
-            {active.averageScore && (
-              <p className="mt-2 text-sm text-[var(--color-mute)]">
-                Score: <span className="text-[var(--color-magenta)] font-bold">{(active.averageScore / 10).toFixed(1)}</span>
-                {active.episodes && <span className="ml-2">· {active.episodes} episodes</span>}
+            <div className="mt-3 flex flex-wrap items-center gap-2">
+              {active.averageScore ? (
+                <span className="inline-flex items-center gap-1.5 rounded-full border border-white/10 bg-black/35 px-3 py-1 text-xs text-white/80 backdrop-blur">
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" className="text-[var(--color-magenta)]" aria-hidden>
+                    <path d="M12 2.5l2.9 5.9 6.5.9-4.7 4.6 1.1 6.5L12 17.3l-5.8 3.1 1.1-6.5-4.7-4.6 6.5-.9L12 2.5z" />
+                  </svg>
+                  <span className="font-bold text-white">{(active.averageScore / 10).toFixed(1)}</span>
+                  <span className="text-white/45">/ 10</span>
+                </span>
+              ) : null}
+              {active.episodes ? (
+                <span className="rounded-full border border-white/10 bg-black/35 px-3 py-1 text-xs text-white/80 backdrop-blur">
+                  {active.episodes} eps
+                </span>
+              ) : null}
+            </div>
+            {description ? (
+              <p className="mt-4 max-w-2xl text-sm leading-relaxed text-white/70 line-clamp-3 sm:text-base">
+                {description}
               </p>
-            )}
-            {active.description && (
-              <p className="mt-3 max-w-xl text-sm leading-relaxed text-[var(--color-mute)] line-clamp-3">
-                {stripHtml(active.description)}
-              </p>
-            )}
-            <div className="mt-5 flex flex-wrap gap-3">
+            ) : null}
+            <div className="mt-5 flex flex-wrap items-center gap-3">
               <Link
                 href={`/anime/${active.id}`}
-                className="rounded-full bg-[var(--color-magenta)] px-6 py-2.5 text-sm font-bold text-black hover:opacity-90 transition-opacity"
+                className="group inline-flex items-center gap-2 rounded-full bg-[var(--color-magenta)] px-6 py-2.5 text-sm font-bold text-black transition-opacity hover:opacity-90"
               >
-                View Details
+                View details
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" className="transition-transform group-hover:translate-x-0.5" aria-hidden>
+                  <path d="M5 12h14M13 6l6 6-6 6" />
+                </svg>
               </Link>
-              {active.genres?.slice(0, 3).map((g) => (
-                <Link
-                  key={g}
-                  href={`/search?genre=${g}`}
-                  className="rounded-full border border-white/20 bg-white/5 px-4 py-2 text-xs text-white/70 hover:bg-[var(--color-magenta)] hover:text-black hover:border-[var(--color-magenta)] transition-all backdrop-blur"
-                >
-                  {g}
-                </Link>
-              ))}
+              {active.genres?.slice(0, 3).map((g) => {
+                const isMatch = showPersonalized && g === genre;
+                return (
+                  <Link
+                    key={g}
+                    href={`/search?genre=${encodeURIComponent(g)}`}
+                    className={`rounded-full border px-4 py-2 text-xs backdrop-blur transition-all ${
+                      isMatch
+                        ? "border-[var(--color-cyan)] bg-black/40 text-[var(--color-cyan)]"
+                        : "border-white/20 bg-white/5 text-white/70 hover:border-[var(--color-magenta)] hover:bg-[var(--color-magenta)] hover:text-black"
+                    }`}
+                  >
+                    {isMatch ? "✦ " : ""}
+                    {g}
+                  </Link>
+                );
+              })}
             </div>
           </motion.div>
         </AnimatePresence>

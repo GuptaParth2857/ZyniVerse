@@ -1,7 +1,7 @@
 import React, { useRef, useEffect } from 'react';
 import { Text, StyleSheet, Animated, View } from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { TabParamList } from './types';
 import HomeScreen from '../screens/HomeScreen';
 import TournamentsScreen from '../screens/TournamentsScreen';
@@ -11,120 +11,139 @@ import ForumScreen from '../screens/ForumScreen';
 import ProfileScreen from '../screens/ProfileScreen';
 import FunZoneScreen from '../screens/FunZoneScreen';
 import { useTheme } from '../hooks/useTheme';
+import { useReducedMotion } from '../hooks/useReducedMotion';
+import { useTabBarMetrics } from '../hooks/useTabBarHeight';
+import { alpha, neon, radius } from '../theme/cinematic';
 
 const Tab = createBottomTabNavigator<TabParamList>();
 
-const TAB_ICONS: Record<string, { icon: string; label: string }> = {
-  Home: { icon: '🏠', label: 'Home' },
-  FunZone: { icon: '🎮', label: 'Fun' },
-  Tournaments: { icon: '⚔️', label: 'Arena' },
-  Search: { icon: '🔍', label: 'Discover' },
-  Schedule: { icon: '📅', label: 'Schedule' },
-  Forum: { icon: '💬', label: 'Forum' },
-  Profile: { icon: '👤', label: 'Profile' },
+type TabKey = 'Home' | 'FunZone' | 'Tournaments' | 'Search' | 'Schedule' | 'Forum' | 'Profile';
+
+const TABS: Record<TabKey, { icon: string; active: string; label: string }> = {
+  Home: { icon: 'home-outline', active: 'home', label: 'Home' },
+  FunZone: { icon: 'game-controller-outline', active: 'game-controller', label: 'Fun' },
+  Tournaments: { icon: 'trophy-outline', active: 'trophy', label: 'Arena' },
+  Search: { icon: 'compass-outline', active: 'compass', label: 'Discover' },
+  Schedule: { icon: 'calendar-outline', active: 'calendar', label: 'Schedule' },
+  Forum: { icon: 'chatbubbles-outline', active: 'chatbubbles', label: 'Forum' },
+  Profile: { icon: 'person-outline', active: 'person', label: 'Profile' },
+};
+
+/** One shared accent per tab so the glow has its own colour identity. */
+const TAB_TINT: Record<TabKey, string> = {
+  Home: neon.cyan,
+  FunZone: neon.magenta,
+  Tournaments: neon.amber,
+  Search: neon.violet,
+  Schedule: neon.blue,
+  Forum: neon.green,
+  Profile: neon.indigo,
 };
 
 function AnimatedTabIcon({
   name,
   focused,
-  activeColor,
+  tint,
   inactiveColor,
 }: {
   name: string;
   focused: boolean;
-  activeColor: string;
+  tint: string;
   inactiveColor: string;
 }) {
+  const reducedMotion = useReducedMotion();
   const scale = useRef(new Animated.Value(1)).current;
-  const translateY = useRef(new Animated.Value(0)).current;
-  const dotOpacity = useRef(new Animated.Value(0)).current;
+  const lift = useRef(new Animated.Value(0)).current;
+  const glow = useRef(new Animated.Value(0)).current;
+  const meta = TABS[name as TabKey] || { icon: 'ellipse-outline', active: 'ellipse', label: name };
 
   useEffect(() => {
-    if (focused) {
-      Animated.parallel([
-        Animated.spring(scale, { toValue: 1.18, useNativeDriver: true, tension: 100, friction: 6 }),
-        Animated.spring(translateY, { toValue: -3, useNativeDriver: true, tension: 100, friction: 7 }),
-        Animated.timing(dotOpacity, { toValue: 1, duration: 180, useNativeDriver: true }),
-      ]).start();
-    } else {
-      Animated.parallel([
-        Animated.spring(scale, { toValue: 1, useNativeDriver: true, tension: 100, friction: 7 }),
-        Animated.spring(translateY, { toValue: 0, useNativeDriver: true, tension: 100, friction: 7 }),
-        Animated.timing(dotOpacity, { toValue: 0, duration: 140, useNativeDriver: true }),
-      ]).start();
+    if (reducedMotion) {
+      scale.setValue(focused ? 1.08 : 1);
+      lift.setValue(0);
+      glow.setValue(focused ? 1 : 0);
+      return;
     }
-  }, [focused]);
-
-  const { icon } = TAB_ICONS[name] || { icon: '●' };
+    const to = (value: Animated.Value, target: number, spring = true) =>
+      spring
+        ? Animated.spring(value, { toValue: target, useNativeDriver: true, tension: 110, friction: 7 }).start()
+        : Animated.timing(value, { toValue: target, duration: 180, useNativeDriver: true }).start();
+    to(scale, focused ? 1.12 : 1);
+    to(lift, focused ? -3 : 0);
+    to(glow, focused ? 1 : 0, false);
+  }, [focused, glow, lift, reducedMotion, scale]);
 
   return (
-    <View style={styles.tabIconWrap}>
-      <Animated.Text
-        style={[
-          styles.tabIcon,
-          { transform: [{ scale }, { translateY }] },
-        ]}
-      >
-        {icon}
-      </Animated.Text>
-      <Animated.View
-        style={[
-          styles.activeDot,
-          {
-            backgroundColor: activeColor,
-            opacity: dotOpacity,
-          },
-        ]}
-      />
+    <View style={styles.iconStage}>
+      {focused ? (
+        <Animated.View
+          pointerEvents="none"
+          style={[
+            styles.activeHalo,
+            { backgroundColor: alpha(tint, 0.16), opacity: glow },
+          ]}
+        />
+      ) : null}
+      <Animated.View style={{ transform: [{ scale }, { translateY: lift }] }}>
+        <Ionicons
+          name={(focused ? meta.active : meta.icon) as any}
+          size={20}
+          color={focused ? tint : inactiveColor}
+          style={focused ? { textShadowColor: alpha(tint, 0.6), textShadowRadius: 8 } : undefined}
+        />
+      </Animated.View>
     </View>
   );
 }
 
 export default function TabNavigator() {
   const { colors, isLaunch, isChristmas } = useTheme();
-  const insets = useSafeAreaInsets();
-  const primaryAccent = isLaunch ? '#22d3ee' : isChristmas ? '#7dd3fc' : colors.primary;
-  const bottomInset = Math.max(insets.bottom, 8);
-  const tabBarHeight = 58 + bottomInset;
+  const { compact: compactTabs, bottomInset, tabBarHeight } = useTabBarMetrics();
+  const primaryAccent = isLaunch ? neon.cyan : isChristmas ? neon.blue : colors.primary || neon.violet;
 
   return (
     <Tab.Navigator
-      screenOptions={({ route }) => ({
-        tabBarIcon: ({ focused }) => (
-          <AnimatedTabIcon
-            name={route.name}
-            focused={focused}
-            activeColor={primaryAccent}
-            inactiveColor={colors.textDim}
-          />
-        ),
-        tabBarLabel: ({ focused }) => (
-          <Text
-            numberOfLines={1}
-            adjustsFontSizeToFit
-            minimumFontScale={0.85}
-            style={[
-              styles.tabLabel,
-              { color: focused ? primaryAccent : colors.textDim },
-              focused && styles.tabLabelActive,
-            ]}
-          >
-            {TAB_ICONS[route.name]?.label || route.name}
-          </Text>
-        ),
-        tabBarHideOnKeyboard: true,
-        headerShown: false,
-        tabBarStyle: [
-          styles.tabBar,
-          {
-            backgroundColor: colors.surface,
-            borderTopColor: colors.border,
-            height: tabBarHeight,
-            paddingBottom: bottomInset,
-          },
-        ],
-        tabBarItemStyle: styles.tabBarItem,
-      })}
+      screenOptions={({ route }) => {
+        const key = route.name as TabKey;
+        const tint = TAB_TINT[key] || primaryAccent;
+        return {
+          tabBarIcon: ({ focused }) => (
+            <AnimatedTabIcon
+              name={key}
+              focused={focused}
+              tint={tint}
+              inactiveColor={colors.textDim}
+            />
+          ),
+          tabBarLabel: ({ focused }) => (
+            <Text
+              numberOfLines={1}
+              adjustsFontSizeToFit
+              minimumFontScale={0.82}
+              style={[
+                styles.tabLabel,
+                compactTabs && styles.tabLabelCompact,
+                { color: focused ? tint : colors.textDim },
+                focused && styles.tabLabelActive,
+              ]}
+            >
+              {TABS[key]?.label || route.name}
+            </Text>
+          ),
+          tabBarHideOnKeyboard: true,
+          headerShown: false,
+          tabBarStyle: [
+            styles.tabBar,
+            {
+              backgroundColor: alpha(colors.surface, 0.94),
+              borderTopColor: alpha(tint, 0.14),
+              height: tabBarHeight,
+              paddingBottom: bottomInset,
+            },
+          ],
+          tabBarItemStyle: [styles.tabBarItem, compactTabs && styles.tabBarItemCompact],
+        };
+      }}
     >
       <Tab.Screen name="Home" component={HomeScreen} />
       <Tab.Screen name="FunZone" component={FunZoneScreen} />
@@ -139,41 +158,40 @@ export default function TabNavigator() {
 
 const styles = StyleSheet.create({
   tabBar: {
-    borderTopWidth: 1,
+    borderTopWidth: StyleSheet.hairlineWidth,
     paddingTop: 6,
-    elevation: 20,
+    elevation: 24,
     shadowColor: '#000',
-    shadowOffset: { width: 0, height: -4 },
-    shadowOpacity: 0.35,
-    shadowRadius: 12,
+    shadowOffset: { width: 0, height: -6 },
+    shadowOpacity: 0.5,
+    shadowRadius: 18,
   },
   tabBarItem: {
     paddingVertical: 2,
     minWidth: 0,
   },
-  tabIconWrap: {
+  tabBarItemCompact: {
+    paddingHorizontal: 0,
+    paddingVertical: 1,
+  },
+  iconStage: {
+    width: 38,
+    height: 30,
     alignItems: 'center',
     justifyContent: 'center',
-    width: 32,
-    height: 30,
   },
-  tabIcon: {
-    fontSize: 19,
-  },
-  activeDot: {
+  activeHalo: {
     position: 'absolute',
-    bottom: -2,
-    width: 4,
-    height: 4,
-    borderRadius: 2,
+    width: 36,
+    height: 28,
+    borderRadius: radius.card,
   },
   tabLabel: {
-    fontSize: 9,
-    fontWeight: '500',
-    marginTop: 1,
+    fontSize: 9.5,
+    fontWeight: '600',
+    marginTop: 2,
     textAlign: 'center',
   },
-  tabLabelActive: {
-    fontWeight: '800',
-  },
+  tabLabelCompact: { fontSize: 8.5 },
+  tabLabelActive: { fontWeight: '800' },
 });

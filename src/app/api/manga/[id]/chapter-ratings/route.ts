@@ -9,8 +9,8 @@ const DEX_UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0
 
 // Public stats -> cache at the Vercel CDN too, so repeat crawls of the same
 // manga never re-run the MangaDex lookup + MAL HTML scrape.
-const CDN_CACHE = { "Cache-Control": "public, s-maxage=21600, stale-while-revalidate=86400" };
-const SHORT_CACHE = { "Cache-Control": "public, s-maxage=300, stale-while-revalidate=3600" };
+const CDN_CACHE = { "Cache-Control": "public, s-maxage=604800, stale-while-revalidate=2592000" };
+const SHORT_CACHE = { "Cache-Control": "public, s-maxage=604800, stale-while-revalidate=2592000" };
 
 function decodeHtmlEntities(str: string): string {
   return str

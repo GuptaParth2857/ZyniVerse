@@ -1,9 +1,11 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 import ConventionCalendar from "@/components/ConventionCalendar";
+import { CONVENTION_CITY_PAGES } from "@/lib/convention-city-pages";
 import ConventionMap from "@/components/ConventionMap";
 import styles from "./conventions.module.css";
 
-const BASE_URL = process.env.NEXT_PUBLIC_BASE_URL || "https://zyverse.in";
+const BASE_URL = process.env.NEXT_PUBLIC_SOCIAL_BASE_URL || "https://zyverse.in";
 const SOURCE_CHECK = "28 Nov 2026";
 
 export const metadata: Metadata = {
@@ -63,6 +65,31 @@ export default function ConventionsPage() {
             </span>
           </div>
         </header>
+
+        <section className={styles.section} aria-labelledby="city-guides-heading">
+          <div className={styles.sectionHead}>
+            <div>
+              <span className={styles.sectionKicker}>City guides</span>
+              <h2 id="city-guides-heading" className={styles.sectionTitle}>Comic Con &amp; Anime Events by City</h2>
+              <p className={styles.sectionSub}>
+                Curated 2026 pages with verified dates, venues and ticket links — direct answers for city searches.
+              </p>
+            </div>
+          </div>
+          <div className={styles.chipGrid}>
+            {CONVENTION_CITY_PAGES.map((page) => (
+              <Link
+                key={`${page.slug}-${page.year}`}
+                href={`/conventions/${page.slug}/${page.year}`}
+                className={`${styles.stateChipCard} no-underline`}
+              >
+                <span className={styles.stateChipDot} aria-hidden="true" />
+                <span className={styles.stateChipName}>{page.displayName}</span>
+                <span className={styles.stateChipCount}>{page.year}</span>
+              </Link>
+            ))}
+          </div>
+        </section>
 
         <section className={styles.section} aria-labelledby="convention-calendar-heading">
           <div className={styles.sectionHead}>

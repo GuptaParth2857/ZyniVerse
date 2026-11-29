@@ -4,7 +4,7 @@ import MangaBrowseClient from "./client";
 
 // ISR: refresh the server-rendered first tab every 6 hours. An AniList
 // hiccup degrades to an empty grid, which the client immediately refetches.
-export const revalidate = 172800; // 12 hours (was 6 hours)
+export const revalidate = 604800; // 7 days - capped to stay inside the ISR write budget
 
 const SITE = "https://zyverse.in";
 

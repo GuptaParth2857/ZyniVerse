@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useRef } from 'react';
 import { Animated, Dimensions, Easing, StyleSheet, View } from 'react-native';
 import { LAUNCH_GLOW_COLORS } from '../utils/themeUtils';
+import { useReducedMotion } from '../hooks/useReducedMotion';
 
 const { width: SCREEN_W, height: SCREEN_H } = Dimensions.get('window');
 
@@ -61,8 +62,13 @@ function buildSparks(bursts: number): Spark[] {
 export default function LaunchGlow({ bursts = 3 }: { bursts?: number }) {
   const sparks = useMemo(() => buildSparks(bursts), [bursts]);
   const progress = useRef(sparks.map(() => new Animated.Value(0))).current;
+  const reducedMotion = useReducedMotion();
 
   useEffect(() => {
+    if (reducedMotion) {
+      progress.forEach((value) => value.setValue(0));
+      return;
+    }
     const loops = sparks.map((spark, index) => {
       const value = progress[index];
       const loop = Animated.loop(
@@ -94,7 +100,7 @@ export default function LaunchGlow({ bursts = 3 }: { bursts?: number }) {
     });
 
     return () => loops.forEach((loop) => loop.stop());
-  }, [sparks, progress]);
+  }, [progress, reducedMotion, sparks]);
 
   return (
     <View

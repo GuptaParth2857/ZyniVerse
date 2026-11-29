@@ -9,7 +9,7 @@ import DubbedClient from "./DubbedClient";
  * which is why /dubbed felt slow on a cold visit.
  */
 // 15 minutes: editorial dub pages don't need 5-minute ISR churn.
-export const revalidate = 3600;
+export const revalidate = 604800; // 7 days - capped to stay inside the ISR write budget
 
 export type LangKey = "english" | "hindi" | "tamil" | "telugu";
 
@@ -97,7 +97,7 @@ const getCachedDubSchedule = unstable_cache(
     };
   },
   ["dubbed-schedule-v1"],
-  { revalidate: 300, tags: ["dub-schedule"] }
+  { revalidate: 604800 /* 7d data cache - capped to stay inside the ISR write budget */, tags: ["dub-schedule"] }
 );
 
 export default async function DubbedPage() {

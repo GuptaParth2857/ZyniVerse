@@ -2,7 +2,7 @@ import Link from "next/link";
 import type { Metadata } from "next";
 import { SHUT_DOWN_SITES } from "@/lib/data/dead-site-alternatives";
 
-const BASE_URL = process.env.NEXT_PUBLIC_BASE_URL || "https://zyverse.in";
+const BASE_URL = process.env.NEXT_PUBLIC_SOCIAL_BASE_URL || "https://zyverse.in";
 
 export const metadata: Metadata = {
   title: "Shut Down Anime Sites & Best Alternatives (2026)",

@@ -2,9 +2,11 @@ import { readFileSync } from "fs";
 import { join } from "path";
 import { describe, expect, it } from "vitest";
 import {
+  API_REVALIDATE_MS,
   CACHEABLE_HOSTS,
   CACHEABLE_IMAGE_HOSTS,
   MAX_ENTRIES,
+  NAV_REVALIDATE_MS,
   PAGE_MAX_AGE_MS,
   PUBLIC_API_PREFIXES,
   decide,
@@ -77,6 +79,10 @@ const CASES: Case[] = [
   { path: "/api/admin/users" },
   { path: "/api/upload" },
   { path: "/api/ai/chat", method: "POST" },
+  { path: "/api/blog" },
+  { path: "/api/forum" },
+  { path: "/api/games/guess-ost" },
+  { path: "/api/stripe/config" },
   // Public API.
   { path: "/api/anilist/trending?perPage=18" },
   { path: "/api/anilist/characters?q=gojo&perPage=6" },
@@ -93,6 +99,7 @@ const CASES: Case[] = [
   { path: "/manifest.json" },
   { path: "/offline" },
   { path: "/logo.png" },
+  { path: "/zyniverse-logo-3d.png" },
   { path: "/icons/icon-192.png" },
   { path: "/fonts/inter.woff2" },
   // Edge shapes.
@@ -142,6 +149,8 @@ describe("generated worker matches the committed file", () => {
     expect(workerSource).toContain(JSON.stringify([...CACHEABLE_IMAGE_HOSTS]));
     expect(workerSource).toContain(JSON.stringify(MAX_ENTRIES));
     expect(workerSource).toContain(String(PAGE_MAX_AGE_MS));
+    expect(workerSource).toContain(String(NAV_REVALIDATE_MS));
+    expect(workerSource).toContain(String(API_REVALIDATE_MS));
   });
 
   it("names any private API route it might intercept, so it is auditable", () => {

@@ -2,25 +2,64 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
+  KeyboardAvoidingView,
+  Platform,
   ScrollView,
-  StyleSheet,
   Text,
   TextInput,
-  TouchableOpacity,
   View,
 } from 'react-native';
 import { useNavigation } from '@react-navigation/native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { colors, spacing, fontSize, borderRadius, themed } from '../theme';
+import { alpha } from '../theme/cinematic';
 import { useTheme } from '../hooks/useTheme';
+import AmbientGlow from '../components/cinematic/AmbientGlow';
+import {
+  ArenaConsoleLabel,
+  ArenaNeonFrame,
+  ArenaStatPills,
+  ArenaTags,
+  ArenaTicker,
+  ArenaVoteBar,
+  ARENA_AMBER,
+  ARENA_CYAN,
+  ARENA_GREEN,
+  ARENA_MAGENTA,
+  ARENA_VIOLET,
+} from '../components/cinematic/Arena';
+import FadeInView from '../components/FadeInView';
+import PressableScale from '../components/PressableScale';
+import SafeImage from '../components/SafeImage';
 import { api, TournamentCharacterResult } from '../services/api';
 import { clearScreenCache } from '../utils/screenCache';
-import SafeImage from '../components/SafeImage';
 
 type Mode = 'bracket' | 'qualifying';
 
 const BRACKET_SIZES = [8, 16, 32];
 const QUALIFYING_POOLS = [16, 32, 64];
 const QUICK_SEARCHES = ['Frieren', 'Luffy', 'Naruto', 'Goku', 'Gojo', 'Sakura'];
+
+const CREATE_TICKER = [
+  { text: 'Pick your format', icon: '⚙️', color: ARENA_CYAN },
+  { text: 'Draft fighters', icon: '🎴', color: ARENA_VIOLET },
+  { text: 'Rally the fandom', icon: '🤝', color: ARENA_GREEN },
+  { text: 'Crown a champion', icon: '👑', color: ARENA_MAGENTA },
+  { text: 'Community vote', icon: '🗳️', color: '#fb923c' },
+];
+
+const CREATE_STATS = [
+  { icon: '⚔️', label: '1V1 ELIMINATION', color: ARENA_MAGENTA },
+  { icon: '🗳️', label: 'FAN POWERED', color: ARENA_CYAN },
+  { icon: '⚡', label: 'LIVE FOR ALL', color: ARENA_AMBER },
+];
+
+const CREATE_TAGS = [
+  { icon: '⚡', label: 'Bracket', color: ARENA_MAGENTA },
+  { icon: '🎯', label: 'Qualifier', color: ARENA_CYAN },
+  { icon: '🎴', label: 'Character draft', color: ARENA_VIOLET },
+  { icon: '🏆', label: 'Champion', color: ARENA_GREEN },
+];
 
 function Chip({
   label,
@@ -33,30 +72,60 @@ function Chip({
   tint: string;
   onPress: () => void;
 }) {
-  const { colors } = useTheme();
   return (
-    <TouchableOpacity
+    <PressableScale
+      scaleTo={0.95}
+      accessibilityLabel={label}
       onPress={onPress}
-      activeOpacity={0.8}
       style={[
         styles.chip,
         {
           borderColor: active ? tint : colors.border,
-          backgroundColor: active ? `${tint}22` : colors.surface,
+          backgroundColor: active ? alpha(tint, 0.18) : alpha(colors.surfaceLight, 0.75),
         },
       ]}
     >
-      <Text style={{ color: active ? tint : colors.textMuted, fontWeight: '800', fontSize: 12 }}>
-        {label}
-      </Text>
-    </TouchableOpacity>
+      <Text style={[styles.chipText, { color: active ? tint : colors.textMuted }]}>{label}</Text>
+    </PressableScale>
+  );
+}
+
+function ArenaSection({
+  step,
+  title,
+  hint,
+  children,
+  tint = ARENA_CYAN,
+}: {
+  step: string;
+  title: string;
+  hint?: string;
+  children: React.ReactNode;
+  tint?: string;
+}) {
+  return (
+    <FadeInView style={styles.sectionWrap} offset={12} duration={420}>
+      <ArenaNeonFrame accent={tint} secondary={ARENA_VIOLET} corners={false} style={styles.sectionFrame}>
+        <View style={styles.sectionHeader}>
+          <View style={[styles.stepBadge, { backgroundColor: alpha(tint, 0.18), borderColor: alpha(tint, 0.5) }]}>
+            <Text style={[styles.stepText, { color: tint }]}>{step}</Text>
+          </View>
+          <View style={styles.sectionHeaderCopy}>
+            <Text style={[styles.sectionTitle, { color: colors.text }]}>{title}</Text>
+            {hint ? <Text style={[styles.sectionHint, { color: colors.textMuted }]}>{hint}</Text> : null}
+          </View>
+        </View>
+        <View style={styles.sectionBody}>{children}</View>
+      </ArenaNeonFrame>
+    </FadeInView>
   );
 }
 
 export default function TournamentCreateScreen() {
   const navigation = useNavigation<any>();
   const insets = useSafeAreaInsets();
-  const { colors } = useTheme();
+  const { colors, isLaunch } = useTheme();
+  const primaryAccent = isLaunch ? ARENA_CYAN : colors.primary;
 
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
@@ -72,6 +141,7 @@ export default function TournamentCreateScreen() {
 
   const poolSizes = mode === 'qualifying' ? QUALIFYING_POOLS : BRACKET_SIZES;
   const validSize = poolSizes.includes(size);
+  const full = selected.length === size;
   const canSubmit =
     title.trim().length >= 3 && selected.length === size && validSize && !submitting;
 
@@ -137,7 +207,7 @@ export default function TournamentCreateScreen() {
         })),
       });
       clearScreenCache();
-      Alert.alert('Tournament created', 'Your event is live for app and website users.', [
+      Alert.alert('Tournament created', 'Your event is live for everyone in the arena.', [
         {
           text: 'Open it',
           onPress: () =>
@@ -157,15 +227,16 @@ export default function TournamentCreateScreen() {
   const renderResult = (item: TournamentCharacterResult) => {
     const chosen = selected.some((p) => p.id === item.id);
     return (
-      <TouchableOpacity
+      <PressableScale
         key={item.id}
+        scaleTo={0.98}
+        accessibilityLabel={chosen ? `Remove ${item.name}` : `Add ${item.name}`}
         onPress={() => toggleCharacter(item)}
-        activeOpacity={0.8}
         style={[
           styles.resultRow,
           {
-            backgroundColor: colors.surface,
-            borderColor: chosen ? colors.primary : colors.border,
+            backgroundColor: alpha(colors.surface, 0.8),
+            borderColor: chosen ? alpha(ARENA_GREEN, 0.7) : colors.border,
           },
         ]}
       >
@@ -175,194 +246,442 @@ export default function TournamentCreateScreen() {
           fallbackLabel={item.name}
           resizeMode="cover"
         />
-        <View style={{ flex: 1 }}>
-          <Text style={{ color: colors.text, fontWeight: '800', fontSize: 13 }} numberOfLines={1}>
+        <View style={styles.resultCopy}>
+          <Text style={[styles.resultName, { color: chosen ? ARENA_GREEN : colors.text }]} numberOfLines={1}>
             {item.name}
           </Text>
-          <Text style={{ color: colors.textDim, fontSize: 10 }}>
-            ♥ {(item.favourites || 0).toLocaleString()} · AniList
+          <Text style={[styles.resultMeta, { color: colors.textDim }]}>
+            ♥ {(item.favourites || 0).toLocaleString()} favourites
           </Text>
         </View>
-        <Text style={{ color: chosen ? colors.primary : colors.textDim, fontWeight: '900' }}>
-          {chosen ? '✓' : '+'}
-        </Text>
-      </TouchableOpacity>
+        <View
+          style={[
+            styles.resultAction,
+            {
+              backgroundColor: alpha(chosen ? ARENA_GREEN : primaryAccent, 0.16),
+              borderColor: alpha(chosen ? ARENA_GREEN : primaryAccent, 0.5),
+            },
+          ]}
+        >
+          <Text style={[styles.resultActionText, { color: chosen ? ARENA_GREEN : primaryAccent }]}>
+            {chosen ? '✓' : '+'}
+          </Text>
+        </View>
+      </PressableScale>
     );
   };
 
   return (
-    <ScrollView
-      style={[styles.container, { backgroundColor: colors.background }]}
-      contentContainerStyle={{ paddingBottom: insets.bottom + 40 }}
-      keyboardShouldPersistTaps="handled"
-    >
-      <View style={styles.section}>
-        <Text style={[styles.label, { color: colors.primary }]}>TOURNAMENT NAME</Text>
-        <TextInput
-          value={title}
-          onChangeText={setTitle}
-          placeholder="e.g. Best Isekai Hero 2026"
-          placeholderTextColor={colors.textDim}
-          style={[styles.input, { backgroundColor: colors.surface, color: colors.text, borderColor: colors.border }]}
-        />
-        <Text style={[styles.label, { color: colors.primary }]}>DESCRIPTION</Text>
-        <TextInput
-          value={description}
-          onChangeText={setDescription}
-          placeholder="Tell everyone what this battle is about"
-          placeholderTextColor={colors.textDim}
-          multiline
-          numberOfLines={3}
-          style={[styles.input, styles.multiline, { backgroundColor: colors.surface, color: colors.text, borderColor: colors.border }]}
-        />
-      </View>
+    <View style={[styles.container, { backgroundColor: colors.background, paddingTop: insets.top }]}>
+      <AmbientGlow tint={primaryAccent} tintAlt={ARENA_MAGENTA} intensity={0.75} />
+      <KeyboardAvoidingView
+        style={styles.flex}
+        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+      >
+        <ScrollView
+          style={styles.scroll}
+          contentContainerStyle={{ paddingBottom: insets.bottom + spacing.xxl }}
+          keyboardShouldPersistTaps="handled"
+          showsVerticalScrollIndicator={false}
+        >
+          <FadeInView style={styles.heroWrap} offset={10}>
+            <ArenaNeonFrame accent={ARENA_MAGENTA} secondary={ARENA_CYAN} style={styles.heroFrame}>
+              <View style={styles.heroContent}>
+                <ArenaConsoleLabel label="🏆 CREATE ARENA" accent={ARENA_CYAN} />
+                <Text style={[styles.heroTitle, { color: colors.text }]}>Build Your Bracket</Text>
+                <Text style={[styles.heroSubtitle, { color: colors.textMuted }]}>
+                  Pick a format, draft your fighters, and let the fandom crown a champion.
+                </Text>
+                <ArenaStatPills items={CREATE_STATS} />
+                <ArenaTags items={CREATE_TAGS} />
+              </View>
+              <ArenaTicker items={CREATE_TICKER} accent={ARENA_MAGENTA} />
+            </ArenaNeonFrame>
+          </FadeInView>
 
-      <View style={styles.section}>
-        <Text style={[styles.label, { color: colors.primary }]}>MODE</Text>
-        <View style={styles.chipRow}>
-          <Chip label="⚔️ Bracket" active={mode === 'bracket'} tint={colors.primary} onPress={() => setMode('bracket')} />
-          <Chip label="⚡ Qualifying poll" active={mode === 'qualifying'} tint={colors.secondary} onPress={() => setMode('qualifying')} />
-        </View>
-
-        <Text style={[styles.label, { color: colors.primary, marginTop: 16 }]}>
-          {mode === 'qualifying' ? 'CHARACTER POOL' : 'BRACKET SIZE'}
-        </Text>
-        <View style={styles.chipRow}>
-          {poolSizes.map((value) => (
-            <Chip
-              key={value}
-              label={`${value}`}
-              active={size === value}
-              tint={colors.primary}
-              onPress={() => setSize(value)}
+          <ArenaSection step="01" title="Event identity" hint="Name the battle your fans will remember." tint={ARENA_MAGENTA}>
+            <Text style={[styles.label, { color: ARENA_MAGENTA }]}>TOURNAMENT NAME</Text>
+            <TextInput
+              value={title}
+              onChangeText={setTitle}
+              placeholder="e.g. Best Isekai Hero 2026"
+              placeholderTextColor={colors.textDim}
+              style={[
+                styles.input,
+                {
+                  backgroundColor: alpha(colors.background, 0.8),
+                  color: colors.text,
+                  borderColor: colors.border,
+                },
+              ]}
             />
-          ))}
-        </View>
+            <Text style={[styles.label, { color: ARENA_MAGENTA }]}>DESCRIPTION</Text>
+            <TextInput
+              value={description}
+              onChangeText={setDescription}
+              placeholder="Tell everyone what this battle is about"
+              placeholderTextColor={colors.textDim}
+              multiline
+              numberOfLines={3}
+              style={[
+                styles.input,
+                styles.multiline,
+                {
+                  backgroundColor: alpha(colors.background, 0.8),
+                  color: colors.text,
+                  borderColor: colors.border,
+                },
+              ]}
+            />
+          </ArenaSection>
 
-        {mode === 'qualifying' ? (
-          <>
-            <Text style={[styles.label, { color: colors.primary, marginTop: 16 }]}>FINAL BRACKET</Text>
+          <ArenaSection step="02" title="Battle format" hint="Direct bracket or a community qualifying poll.">
+            <Text style={[styles.label, { color: ARENA_CYAN }]}>MODE</Text>
+            <View style={styles.modeGrid}>
+              {[
+                { key: 'bracket' as Mode, icon: '⚔️', title: 'Direct Bracket', sub: `${BRACKET_SIZES.join(' / ')} fighters`, tint: ARENA_MAGENTA },
+                { key: 'qualifying' as Mode, icon: '⚡', title: 'Qualifying Poll', sub: `${QUALIFYING_POOLS.join(' / ')} candidates`, tint: ARENA_CYAN },
+              ].map((item) => {
+                const active = mode === item.key;
+                return (
+                  <PressableScale
+                    key={item.key}
+                    scaleTo={0.97}
+                    accessibilityLabel={`${item.title} mode`}
+                    onPress={() => setMode(item.key)}
+                    style={[
+                      styles.modeCard,
+                      {
+                        borderColor: active ? alpha(item.tint, 0.7) : colors.border,
+                        backgroundColor: active ? alpha(item.tint, 0.12) : alpha(colors.background, 0.6),
+                      },
+                    ]}
+                  >
+                    <Text style={styles.modeIcon}>{item.icon}</Text>
+                    <Text style={[styles.modeTitle, { color: active ? item.tint : colors.text }]}>
+                      {item.title}
+                    </Text>
+                    <Text style={[styles.modeSub, { color: colors.textDim }]}>{item.sub}</Text>
+                  </PressableScale>
+                );
+              })}
+            </View>
+
+            <Text style={[styles.label, { color: ARENA_CYAN, marginTop: spacing.md }]}>
+              {mode === 'qualifying' ? 'CHARACTER POOL' : 'BRACKET SIZE'}
+            </Text>
             <View style={styles.chipRow}>
-              {BRACKET_SIZES.map((value) => (
+              {poolSizes.map((value) => (
                 <Chip
                   key={value}
                   label={`${value}`}
-                  active={bracketSize === value}
-                  tint={colors.secondary}
-                  onPress={() => setBracketSize(value)}
+                  active={size === value}
+                  tint={mode === 'qualifying' ? ARENA_CYAN : ARENA_MAGENTA}
+                  onPress={() => setSize(value)}
                 />
               ))}
             </View>
-          </>
-        ) : null}
-      </View>
 
-      <View style={styles.section}>
-        <Text style={[styles.label, { color: colors.primary }]}>ADD CHARACTERS</Text>
-        <Text style={[styles.hint, { color: colors.textMuted }]}>
-          Search runs directly on AniList. Pick exactly {size} characters.
-        </Text>
-        <TextInput
-          value={query}
-          onChangeText={setQuery}
-          placeholder="Search a character"
-          placeholderTextColor={colors.textDim}
-          style={[styles.input, { backgroundColor: colors.surface, color: colors.text, borderColor: colors.border }]}
-        />
-        <View style={styles.chipRow}>
-          {QUICK_SEARCHES.map((term) => (
-            <Chip key={term} label={term} tint={colors.secondary} onPress={() => setQuery(term)} />
-          ))}
-        </View>
+            {mode === 'qualifying' ? (
+              <>
+                <Text style={[styles.label, { color: ARENA_MAGENTA, marginTop: spacing.md }]}>FINAL BRACKET</Text>
+                <View style={styles.chipRow}>
+                  {BRACKET_SIZES.map((value) => (
+                    <Chip
+                      key={value}
+                      label={`${value}`}
+                      active={bracketSize === value}
+                      tint={ARENA_MAGENTA}
+                      onPress={() => setBracketSize(value)}
+                    />
+                  ))}
+                </View>
+              </>
+            ) : null}
+          </ArenaSection>
 
-        {searching ? (
-          <View style={styles.inlineLoader}>
-            <ActivityIndicator color={colors.primary} />
-            <Text style={{ color: colors.textMuted, marginLeft: 8 }}>Searching AniList…</Text>
-          </View>
-        ) : null}
-        {results.length > 0 ? results.map(renderResult) : null}
-        {!searching && query.trim().length >= 2 && results.length === 0 ? (
-          <Text style={[styles.hint, { color: colors.textDim }]}>No characters found.</Text>
-        ) : null}
-      </View>
+          <ArenaSection step="03" title="Draft fighters" hint="Search characters and pick the exact roster." tint={ARENA_VIOLET}>
+            <View style={styles.progressHeader}>
+              <Text style={[styles.progressLabel, { color: colors.text }]}>
+                Selected {selected.length}/{size}
+              </Text>
+              <Text style={[styles.progressHint, { color: full ? ARENA_GREEN : colors.textDim }]}>
+                {full ? 'ROSTER LOCKED' : `${size - selected.length} slots left`}
+              </Text>
+            </View>
+            <ArenaVoteBar
+              value={selected.length}
+              max={Math.max(size, 1)}
+              color={full ? ARENA_GREEN : ARENA_VIOLET}
+            />
 
-      <View style={styles.section}>
-        <Text style={[styles.selectedTitle, { color: colors.text }]}>
-          Selected {selected.length}/{size}
-        </Text>
-        {selected.length === 0 ? (
-          <Text style={[styles.hint, { color: colors.textDim }]}>Nothing selected yet.</Text>
-        ) : (
-          <View style={styles.chipRow}>
-            {selected.map((item) => (
-              <Chip
-                key={item.id}
-                label={`${item.name} ×`}
-                active
-                tint={colors.primary}
-                onPress={() => toggleCharacter(item)}
-              />
-            ))}
-          </View>
-        )}
-      </View>
+            {selected.length ? (
+              <View style={styles.rosterGrid}>
+                {selected.map((item) => (
+                  <PressableScale
+                    key={item.id}
+                    scaleTo={0.95}
+                    accessibilityLabel={`Remove ${item.name}`}
+                    onPress={() => toggleCharacter(item)}
+                    style={[
+                      styles.rosterChip,
+                      { borderColor: alpha(ARENA_VIOLET, 0.5), backgroundColor: alpha(colors.background, 0.75) },
+                    ]}
+                  >
+                    <SafeImage
+                      uri={item.image}
+                      style={styles.rosterAvatar}
+                      fallbackLabel={item.name}
+                      resizeMode="cover"
+                    />
+                    <Text style={[styles.rosterName, { color: colors.text }]} numberOfLines={1}>
+                      {item.name}
+                    </Text>
+                    <Text style={[styles.rosterRemove, { color: ARENA_MAGENTA }]}>×</Text>
+                  </PressableScale>
+                ))}
+              </View>
+            ) : (
+              <Text style={[styles.hint, { color: colors.textDim }]}>Nothing selected yet.</Text>
+            )}
 
-      <TouchableOpacity
-        onPress={submit}
-        disabled={!canSubmit}
-        activeOpacity={0.85}
-        style={[
-          styles.submit,
-          { backgroundColor: canSubmit ? colors.primary : colors.surface, borderColor: colors.border },
-        ]}
-      >
-        {submitting ? (
-          <ActivityIndicator color="#fff" />
-        ) : (
-          <Text style={[styles.submitText, { color: canSubmit ? '#fff' : colors.textDim }]}>
-            Create tournament
-          </Text>
-        )}
-      </TouchableOpacity>
-    </ScrollView>
+            <TextInput
+              value={query}
+              onChangeText={setQuery}
+              placeholder="Search a character"
+              placeholderTextColor={colors.textDim}
+              style={[
+                styles.input,
+                {
+                  backgroundColor: alpha(colors.background, 0.8),
+                  color: colors.text,
+                  borderColor: colors.border,
+                },
+              ]}
+            />
+            <View style={styles.chipRow}>
+              {QUICK_SEARCHES.map((term) => (
+                <Chip key={term} label={term} tint={ARENA_CYAN} onPress={() => setQuery(term)} />
+              ))}
+            </View>
+
+            {searching ? (
+              <View style={styles.inlineLoader}>
+                <ActivityIndicator color={ARENA_CYAN} />
+                <Text style={[styles.inlineLoaderText, { color: colors.textMuted }]}>Searching characters…</Text>
+              </View>
+            ) : null}
+
+            {!full && results.length ? (
+              <View style={styles.resultsWrap}>{results.map(renderResult)}</View>
+            ) : null}
+            {!searching && !full && query.trim().length >= 2 && results.length === 0 ? (
+              <Text style={[styles.hint, { color: colors.textDim }]}>No characters found.</Text>
+            ) : null}
+            {full && query.trim().length > 0 ? (
+              <View style={[styles.fullBanner, { borderColor: alpha(ARENA_GREEN, 0.4), backgroundColor: alpha(ARENA_GREEN, 0.1) }]}>
+                <Text style={[styles.fullBannerText, { color: ARENA_GREEN }]}>
+                  🎉 Bracket full — remove a fighter to add another.
+                </Text>
+              </View>
+            ) : null}
+          </ArenaSection>
+
+          <FadeInView style={styles.submitWrap} offset={10}>
+            <PressableScale
+              scaleTo={0.97}
+              accessibilityLabel="Create tournament"
+              disabled={!canSubmit}
+              onPress={submit}
+              style={[
+                styles.submit,
+                canSubmit
+                  ? {
+                      backgroundColor: primaryAccent,
+                      borderColor: alpha(ARENA_CYAN, 0.8),
+                      shadowColor: primaryAccent,
+                      shadowOpacity: 0.45,
+                      shadowRadius: 16,
+                      elevation: 8,
+                    }
+                  : {
+                      backgroundColor: alpha(colors.surfaceLight, 0.7),
+                      borderColor: colors.border,
+                    },
+              ]}
+            >
+              {submitting ? (
+                <ActivityIndicator color="#0a0a0f" />
+              ) : (
+                <Text
+                  style={[
+                    styles.submitText,
+                    { color: canSubmit ? '#0a0a0f' : colors.textDim },
+                  ]}
+                >
+                  {canSubmit
+                    ? mode === 'qualifying'
+                      ? `Create ${size} → ${bracketSize} Qualifier`
+                      : `Create ${size}-Fighter Tournament`
+                    : 'Select fighters to continue'}
+                </Text>
+              )}
+            </PressableScale>
+          </FadeInView>
+        </ScrollView>
+      </KeyboardAvoidingView>
+    </View>
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themed(() => ({
   container: { flex: 1 },
-  section: { paddingHorizontal: 16, paddingVertical: 14 },
-  label: { fontSize: 10, fontWeight: '900', letterSpacing: 1, marginBottom: 8 },
-  hint: { fontSize: 11, lineHeight: 16, marginBottom: 10 },
+  flex: { flex: 1 },
+  scroll: { flex: 1 },
+  scrollContent: { paddingHorizontal: spacing.md, paddingTop: spacing.md },
+  heroWrap: { marginBottom: spacing.md },
+  heroFrame: { borderRadius: borderRadius.xl },
+  heroContent: {
+    alignItems: 'center',
+    paddingHorizontal: spacing.md,
+    paddingTop: spacing.xl,
+    paddingBottom: spacing.md,
+  },
+  heroTitle: {
+    marginTop: spacing.sm,
+    fontSize: 26,
+    fontWeight: '900',
+    textAlign: 'center',
+    textShadowColor: alpha(ARENA_VIOLET, 0.9),
+    textShadowOffset: { width: 0, height: 0 },
+    textShadowRadius: 18,
+  },
+  heroSubtitle: {
+    marginTop: spacing.sm,
+    fontSize: fontSize.xs,
+    lineHeight: 18,
+    textAlign: 'center',
+  },
+  sectionWrap: { marginBottom: spacing.md },
+  sectionFrame: { borderRadius: borderRadius.lg },
+  sectionHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm,
+    paddingHorizontal: spacing.md,
+    paddingTop: spacing.md,
+  },
+  stepBadge: {
+    width: 36,
+    height: 36,
+    borderRadius: 10,
+    borderWidth: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  stepText: { fontSize: 11, fontWeight: '900' },
+  sectionHeaderCopy: { flex: 1 },
+  sectionTitle: { fontSize: fontSize.md, fontWeight: '900' },
+  sectionHint: { fontSize: 10, marginTop: 2 },
+  sectionBody: { paddingHorizontal: spacing.md, paddingTop: spacing.md, paddingBottom: spacing.md },
+  label: {
+    fontSize: 10,
+    fontWeight: '900',
+    letterSpacing: 1.2,
+    marginBottom: spacing.sm,
+  },
+  hint: { fontSize: 11, lineHeight: 16, marginBottom: spacing.sm },
   input: {
     borderWidth: 1,
-    borderRadius: 12,
-    paddingHorizontal: 12,
+    borderRadius: borderRadius.md,
+    paddingHorizontal: spacing.sm,
     paddingVertical: 11,
-    fontSize: 14,
-    marginBottom: 12,
+    fontSize: fontSize.sm,
+    marginBottom: spacing.md,
   },
-  multiline: { minHeight: 80, textAlignVertical: 'top' },
-  chipRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-  chip: { borderWidth: 1, borderRadius: 999, paddingHorizontal: 12, paddingVertical: 7 },
-  inlineLoader: { flexDirection: 'row', alignItems: 'center', paddingVertical: 12 },
+  multiline: { minHeight: 78, textAlignVertical: 'top' },
+  modeGrid: { flexDirection: 'row', gap: spacing.sm },
+  modeCard: {
+    flex: 1,
+    minHeight: 104,
+    padding: spacing.sm,
+    borderRadius: borderRadius.md,
+    borderWidth: 1,
+  },
+  modeIcon: { fontSize: 22 },
+  modeTitle: { marginTop: 6, fontSize: fontSize.xs, fontWeight: '900' },
+  modeSub: { marginTop: 3, fontSize: 9, lineHeight: 13 },
+  chipRow: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm },
+  chip: {
+    minWidth: 42,
+    paddingHorizontal: spacing.sm,
+    paddingVertical: 7,
+    borderRadius: borderRadius.full,
+    borderWidth: 1,
+    alignItems: 'center',
+  },
+  chipText: { fontSize: fontSize.xs, fontWeight: '900' },
+  progressHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginBottom: spacing.sm,
+  },
+  progressLabel: { fontSize: fontSize.sm, fontWeight: '900' },
+  progressHint: { fontSize: 9, fontWeight: '900', letterSpacing: 0.6 },
+  rosterGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm, marginTop: spacing.md, marginBottom: spacing.md },
+  rosterChip: {
+    maxWidth: '48%',
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    paddingHorizontal: 6,
+    paddingVertical: 4,
+    borderRadius: borderRadius.full,
+    borderWidth: 1,
+  },
+  rosterAvatar: { width: 26, height: 30, borderRadius: 6 },
+  rosterName: { maxWidth: 88, fontSize: 10, fontWeight: '800' },
+  rosterRemove: { fontSize: 15, fontWeight: '900' },
+  inlineLoader: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, paddingVertical: spacing.sm },
+  inlineLoaderText: { fontSize: fontSize.xs },
+  resultsWrap: { gap: spacing.sm, marginTop: spacing.sm },
   resultRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 10,
+    gap: spacing.sm,
     borderWidth: 1,
-    borderRadius: 12,
-    padding: 8,
-    marginBottom: 8,
+    borderRadius: borderRadius.md,
+    padding: spacing.sm,
   },
-  resultAvatar: { width: 44, height: 56, borderRadius: 8, overflow: 'hidden' },
-  selectedTitle: { fontSize: 14, fontWeight: '800', marginBottom: 10 },
-  submit: {
-    marginHorizontal: 16,
-    borderRadius: 14,
-    paddingVertical: 15,
+  resultAvatar: { width: 42, height: 54, borderRadius: borderRadius.sm },
+  resultCopy: { flex: 1 },
+  resultName: { fontSize: fontSize.sm, fontWeight: '900' },
+  resultMeta: { marginTop: 2, fontSize: 10 },
+  resultAction: {
+    width: 30,
+    height: 30,
+    borderRadius: borderRadius.full,
+    borderWidth: 1,
     alignItems: 'center',
+    justifyContent: 'center',
+  },
+  resultActionText: { fontSize: 16, fontWeight: '900' },
+  fullBanner: {
+    marginTop: spacing.sm,
+    paddingHorizontal: spacing.sm,
+    paddingVertical: spacing.sm,
+    borderRadius: borderRadius.md,
     borderWidth: 1,
   },
-  submitText: { fontSize: 14, fontWeight: '900' },
-});
+  fullBannerText: { fontSize: fontSize.xs, fontWeight: '900' },
+  submitWrap: { marginTop: spacing.sm },
+  submit: {
+    minHeight: 54,
+    borderRadius: borderRadius.lg,
+    borderWidth: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  submitText: { fontSize: fontSize.md, fontWeight: '900', letterSpacing: 0.3 },
+}));

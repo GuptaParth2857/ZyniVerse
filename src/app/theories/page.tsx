@@ -3,9 +3,9 @@ import TheoryLeaderboard from "@/components/TheoryLeaderboard";
 import { getTheoryLeaderboard } from "@/lib/theory-leaderboard";
 import { PageTransition } from "@/components/PageTransition";
 
-const BASE_URL = process.env.NEXT_PUBLIC_BASE_URL || "https://zyverse.in";
+const BASE_URL = process.env.NEXT_PUBLIC_SOCIAL_BASE_URL || "https://zyverse.in";
 
-export const revalidate = 172800; // 12 hours (was 6 hours)
+export const revalidate = 604800; // 7 days - capped to stay inside the ISR write budget
 
 export const metadata: Metadata = {
   title: "Top Fan Theories by Community Votes",

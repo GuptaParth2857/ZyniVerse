@@ -7,7 +7,7 @@ import { logError } from "@/lib/logger";
 import { posterCategoryOf } from "@/lib/post-types";
 import { PostShareRow } from "./share-row";
 
-export const revalidate = 172800;
+export const revalidate = 604800; // 7 days - capped to stay inside the ISR write budget
 
 // Next.js only enables on-demand ISR for a dynamic segment when
 // `generateStaticParams` exists. Empty array => no build-time prerender, but
@@ -16,7 +16,7 @@ export function generateStaticParams() {
   return [];
 }
 
-const BASE_URL = process.env.NEXT_PUBLIC_BASE_URL || "https://zyverse.in";
+const BASE_URL = process.env.NEXT_PUBLIC_SOCIAL_BASE_URL || "https://zyverse.in";
 
 interface PageProps {
   params: Promise<{ id: string }>;

@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { withPublicCache } from "@/lib/api-cache";
 import { getAllLiveAction } from "@/lib/live-action-data";
-export const revalidate = 86400;
+export const revalidate = 604800; // 7 days - capped to stay inside the ISR write budget
 
 async function GET_inner() {
   try {

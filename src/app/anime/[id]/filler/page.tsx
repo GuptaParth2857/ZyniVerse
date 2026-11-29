@@ -11,7 +11,7 @@ import AISummaryCard from "@/components/AISummaryCard";
 import FillerChecklist from "@/components/FillerChecklist";
 
 // Filler data is curated and static; 7 days matches the parent anime route.
-export const revalidate = 604800;
+export const revalidate = 604800; // 7 days - capped to stay inside the ISR write budget
 
 // Empty array => no build-time prerender, but on-demand ISR at runtime
 // (Next.js only enables it for a dynamic segment when this function exists).
@@ -29,7 +29,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
     const anime = await getAnimeDetailFull(id);
     const title = bestTitle(anime.title);
     const filler = await getFillerForAnime(anime.id, title);
-    const baseUrl = process.env.NEXT_PUBLIC_BASE_URL || "https://zyverse.in";
+    const baseUrl = process.env.NEXT_PUBLIC_SOCIAL_BASE_URL || "https://zyverse.in";
 
     const total = filler?.total ?? anime.episodes ?? 0;
     const fillerCount = filler?.filler ?? 0;

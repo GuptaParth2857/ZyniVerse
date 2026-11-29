@@ -8,6 +8,7 @@ import {
   BackHandler,
 } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { useAdCountdown } from '../hooks/useAdCountdown';
 import { navigationRef } from '../navigation/navigationRef';
 import AdBanner from './AdBanner';
 
@@ -35,8 +36,6 @@ const BLOCKED_ROUTES = new Set([
  */
 export default function AdInterstitial() {
   const [visible, setVisible] = useState(false);
-  const [canClose, setCanClose] = useState(false);
-  const [secondsLeft, setSecondsLeft] = useState(CLOSE_DELAY_MS / 1000);
   const transitions = useRef(0);
   const visibleRef = useRef(false);
   const lastRouteRef = useRef<string | null>(null);
@@ -45,6 +44,12 @@ export default function AdInterstitial() {
     visibleRef.current = false;
     setVisible(false);
   }, []);
+
+  const { canClose, secondsLeft, startCountdown } = useAdCountdown(
+    CLOSE_DELAY_MS,
+    AUTO_CLOSE_MS,
+    closeAd
+  );
 
   // The navigation 'state' event also fires for non-navigation state changes.
   // Count a transition only when the actual route changes.
@@ -71,6 +76,7 @@ export default function AdInterstitial() {
       await AsyncStorage.setItem(LAST_SHOWN_KEY, String(Date.now())).catch(() => {});
       if (!alive) return;
       visibleRef.current = true;
+      startCountdown();
       setVisible(true);
     };
 
@@ -79,25 +85,7 @@ export default function AdInterstitial() {
       alive = false;
       unsubscribe();
     };
-  }, []);
-
-  // Timers live in their own effect: re-registering the navigation listener on
-  // `visible` used to cancel them the instant the modal opened.
-  useEffect(() => {
-    if (!visible) return;
-    setCanClose(false);
-    setSecondsLeft(Math.ceil(CLOSE_DELAY_MS / 1000));
-    const closeTimer = setTimeout(() => setCanClose(true), CLOSE_DELAY_MS);
-    const autoTimer = setTimeout(closeAd, AUTO_CLOSE_MS);
-    const countdown = setInterval(() => {
-      setSecondsLeft((prev) => (prev <= 1 ? 0 : prev - 1));
-    }, 1000);
-    return () => {
-      clearTimeout(closeTimer);
-      clearTimeout(autoTimer);
-      clearInterval(countdown);
-    };
-  }, [visible, closeAd]);
+  }, [startCountdown]);
 
   useEffect(() => {
     if (!visible) return;

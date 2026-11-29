@@ -139,7 +139,7 @@ export async function GET(req: NextRequest) {
 
   const headers = search
     ? { "Cache-Control": "no-store" }
-    : { "Cache-Control": "public, s-maxage=300, stale-while-revalidate=600" };
+    : { "Cache-Control": "public, s-maxage=604800, stale-while-revalidate=2592000" };
 
   return NextResponse.json(
     { items, total, page, hasNextPage: page * perPage < total },

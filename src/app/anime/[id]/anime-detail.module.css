@@ -1293,7 +1293,9 @@
 
 .modalBackdrop {
   background: color-mix(in srgb, var(--color-void) 88%, transparent);
-  backdrop-filter: blur(14px);
+  /* Heavy blur on an ancestor of a cross-origin YouTube iframe can stop the
+     video surface from painting while audio keeps playing. Keep it light. */
+  backdrop-filter: blur(4px);
   animation: fadeIn 0.2s ease both;
 }
 
@@ -1372,9 +1374,11 @@
   to { opacity: 1; }
 }
 
+/* Opacity only: a transform on the iframe's ancestor makes Chromium composite
+   the cross-origin YouTube surface as blank even though playback continues. */
 @keyframes modalIn {
-  from { opacity: 0; transform: translateY(12px) scale(0.98); }
-  to { opacity: 1; transform: none; }
+  from { opacity: 0; }
+  to { opacity: 1; }
 }
 
 @media (prefers-reduced-motion: reduce) {

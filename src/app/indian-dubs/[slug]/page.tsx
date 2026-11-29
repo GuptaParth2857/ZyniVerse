@@ -18,10 +18,10 @@ import "../indian-dubs.css";
 // Dub guides are built from committed data + AniList ids, but a failed cover
 // lookup used to be pinned forever. Refresh daily so a repaired poster can
 // replace a broken cached render without a redeploy.
-export const revalidate = 86400;
+export const revalidate = 604800; // 7 days - capped to stay inside the ISR write budget
 export const dynamicParams = false;
 
-const BASE_URL = process.env.NEXT_PUBLIC_BASE_URL || "https://zyverse.in";
+const BASE_URL = process.env.NEXT_PUBLIC_SOCIAL_BASE_URL || "https://zyverse.in";
 
 type GuideParams = { params: Promise<{ slug: string }> };
 
@@ -132,7 +132,7 @@ export async function generateMetadata({ params }: GuideParams): Promise<Metadat
       type: "website",
       url,
       siteName: "ZyniVerse",
-      images: [{ url: `${BASE_URL}/logo.png`, width: 512, height: 512, alt: "ZyniVerse Logo" }],
+      images: [{ url: "/opengraph-image", width: 1200, height: 630, alt: "ZyniVerse — anime filler guides, watch orders and Indian dubs" }],
     },
     twitter: {
       card: "summary_large_image",

@@ -168,7 +168,7 @@ export async function GET(req: NextRequest) {
   const merged = [...dbPages, ...wikiPages].slice(0, limit);
 
   const response = NextResponse.json({ pages: merged, total: dbTotal + wikiTotal, page, limit });
-  response.headers.set("Cache-Control", "public, s-maxage=300, stale-while-revalidate=600");
+  response.headers.set("Cache-Control", "public, s-maxage=604800, stale-while-revalidate=2592000");
   return response;
 }
 

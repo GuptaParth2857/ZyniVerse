@@ -4,11 +4,11 @@ import type { Metadata } from "next";
 import { getConventionById } from "@/lib/conventions";
 import { addDaysToDateOnly, formatDetailDateRange } from "@/lib/convention-dates";
 
-// Next.js only enables on-demand ISR for a dynamic segment when
-// `generateStaticParams` exists. Empty array => no build-time prerender, but
-// hits after the first are served from the CDN instead of a billed Node render.
-// Match the conventions API TTL so status labels do not lag by days.
-export const revalidate = 300;
+// This route shares the `[id]` segment with the city/year guide, so Next.js
+// sees one dynamic slug name for both /conventions/:id and /conventions/:id/:year.
+// The child [year] route generates the curated city pairs; convention IDs render
+// on demand. Match the conventions API TTL so status labels do not lag by days.
+export const revalidate = 604800; // 7 days - capped to stay inside the ISR write budget
 
 export function generateStaticParams() {
   return [];
@@ -19,7 +19,7 @@ type Props = { params: Promise<{ id: string }> };
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { id } = await params;
   const c = await getConventionById(id);
-  if (!c) return { title: "Convention Not Found" };
+  if (!c) notFound();
   return {
     title: `${c.name} — Anime Conventions`,
     description: `${c.name} at ${c.venue}, ${c.city}. ${c.startDate} — ${c.endDate}. ${c.description.slice(0, 160)}`,

@@ -29,7 +29,7 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
   const personalized = !!userId || !!deviceId;
   const headers: Record<string, string> = {};
   if (!personalized) {
-    headers["Cache-Control"] = "public, s-maxage=60, stale-while-revalidate=300";
+    headers["Cache-Control"] = "public, s-maxage=604800, stale-while-revalidate=2592000";
   } else {
     headers["Cache-Control"] = "private, no-store";
   }

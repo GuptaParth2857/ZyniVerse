@@ -42,7 +42,7 @@ export async function GET(
       { profile },
       {
         headers: {
-          "Cache-Control": "public, s-maxage=3600, stale-while-revalidate=172800",
+          "Cache-Control": "public, s-maxage=604800, stale-while-revalidate=2592000",
         },
       }
     );

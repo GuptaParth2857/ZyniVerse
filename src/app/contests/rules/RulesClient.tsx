@@ -79,7 +79,7 @@ export default function RulesClient() {
           <span aria-hidden className="pointer-events-none absolute left-0 right-0 top-[34px] hidden h-px bg-gradient-to-r from-transparent via-[var(--color-cyan)]/40 to-transparent sm:block" />
           {WEEK_FLOW.map((step, i) => (
             <motion.div
-              key={step.day}
+              key={step.title}
               initial={{ opacity: 0, y: 20 }}
               whileInView={{ opacity: 1, y: 0 }}
               viewport={{ once: true, margin: "-60px" }}

@@ -980,6 +980,6 @@ export async function GET() {
   all.sort((a, b) => new Date(b.publishedAt).getTime() - new Date(a.publishedAt).getTime());
 
   return NextResponse.json({ articles: all, total: all.length }, {
-    headers: { "Cache-Control": "public, s-maxage=300, stale-while-revalidate=600" },
+    headers: { "Cache-Control": "public, s-maxage=604800, stale-while-revalidate=2592000" },
   });
 }

@@ -5,6 +5,8 @@ import {
   ApiError,
   HUMAN_VERIFICATION_KEY,
   HUMAN_VERIFICATION_EVENT,
+  HUMAN_VERIFIED_EVENT,
+  markHumanVerified,
 } from "@/lib/safe-json";
 
 /**
@@ -76,6 +78,7 @@ describe("safe-json", () => {
       const dispatchEvent = vi.fn();
       (globalThis as { window?: unknown }).window = {
         localStorage: {
+          setItem: (key: string, value: string) => store.set(key, value),
           removeItem: (key: string) => store.delete(key),
         },
         dispatchEvent,
@@ -88,6 +91,40 @@ describe("safe-json", () => {
       expect(store.has(HUMAN_VERIFICATION_KEY)).toBe(false);
       expect(dispatchEvent).toHaveBeenCalledWith(
         expect.objectContaining({ type: HUMAN_VERIFICATION_EVENT }),
+      );
+    });
+
+    it("ignores a 403 from a request that began before verification succeeded", async () => {
+      const store = new Map<string, string>([
+        [HUMAN_VERIFICATION_KEY, String(Date.now())],
+      ]);
+      const dispatchEvent = vi.fn();
+      (globalThis as { window?: unknown }).window = {
+        localStorage: {
+          setItem: (key: string, value: string) => store.set(key, value),
+          removeItem: (key: string) => store.delete(key),
+        },
+        dispatchEvent,
+      };
+
+      let resolveResponse!: (value: Response) => void;
+      fetchMock.mockReturnValue(new Promise<Response>((resolve) => { resolveResponse = resolve; }));
+      const pending = fetchJson("/api/x");
+
+      // Verification completes while the first request is still in flight.
+      markHumanVerified();
+      expect(store.has(HUMAN_VERIFICATION_KEY)).toBe(true);
+
+      resolveResponse(jsonResponse({ error: "Human verification required" }, 403));
+      await expect(pending).rejects.toThrow("Human verification required");
+
+      // The late 403 must not reopen the gate or erase the fresh flag.
+      expect(store.has(HUMAN_VERIFICATION_KEY)).toBe(true);
+      expect(dispatchEvent).not.toHaveBeenCalledWith(
+        expect.objectContaining({ type: HUMAN_VERIFICATION_EVENT }),
+      );
+      expect(dispatchEvent).toHaveBeenCalledWith(
+        expect.objectContaining({ type: HUMAN_VERIFIED_EVENT }),
       );
     });
   });

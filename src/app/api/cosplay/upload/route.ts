@@ -63,7 +63,7 @@ export async function POST(req: NextRequest) {
 
     const { error: uploadError } = await supabase.storage
       .from(BUCKET)
-      .upload(path, body, { upsert: false, contentType, cacheControl: '31536000' });
+      .upload(path, body, { upsert: false, contentType, cacheControl: 'max-age=31536000, immutable' });
 
     if (uploadError) {
       console.error("[/api/cosplay/upload] Supabase error:", uploadError);

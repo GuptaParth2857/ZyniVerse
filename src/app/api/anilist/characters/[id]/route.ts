@@ -15,6 +15,6 @@ export async function GET(
   const perPage = Math.min(Number(url.searchParams.get("perPage")) || 25, 25);
   const data = await getAnimeCharacters(id, page, perPage);
   return Response.json(data, {
-    headers: { "Cache-Control": "public, s-maxage=300, stale-while-revalidate=600" },
+    headers: { "Cache-Control": "public, s-maxage=604800, stale-while-revalidate=2592000" },
   });
 }

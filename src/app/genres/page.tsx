@@ -5,9 +5,9 @@ import { AniListUnavailableError, getGenres } from "@/lib/anilist";
 import AnimeUnavailableCard from "@/components/AnimeUnavailableCard";
 import { PageTransition } from "@/components/PageTransition";
 
-export const revalidate = 86400;
+export const revalidate = 604800; // 7 days - capped to stay inside the ISR write budget
 
-const BASE_URL = process.env.NEXT_PUBLIC_BASE_URL || "https://zyverse.in";
+const BASE_URL = process.env.NEXT_PUBLIC_SOCIAL_BASE_URL || "https://zyverse.in";
 
 export const metadata: Metadata = {
   title: "Browse Anime by Genre",
@@ -25,7 +25,7 @@ export const metadata: Metadata = {
 const getCachedGenres = unstable_cache(
   async () => getGenres(),
   ["anilist-genres-v1"],
-  { revalidate: 86400, tags: ["anilist-catalog"] },
+  { revalidate: 604800 /* 7d data cache - capped to stay inside the ISR write budget */, tags: ["anilist-catalog"] },
 );
 
 export default async function GenresPage() {

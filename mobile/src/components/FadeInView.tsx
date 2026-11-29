@@ -5,6 +5,7 @@ import {
   StyleProp,
   ViewStyle,
 } from 'react-native';
+import { useReducedMotion } from '../hooks/useReducedMotion';
 
 interface Props {
   children: React.ReactNode;
@@ -24,21 +25,26 @@ interface Props {
 export default function FadeInView({
   children,
   delay = 0,
-  duration = 420,
+  duration = 500,
   offset = 14,
   style,
 }: Props) {
   const progress = useRef(new Animated.Value(0)).current;
+  const reducedMotion = useReducedMotion();
 
   useEffect(() => {
+    if (reducedMotion) {
+      progress.setValue(1);
+      return;
+    }
     Animated.timing(progress, {
       toValue: 1,
       duration,
       delay,
-      easing: Easing.out(Easing.cubic),
+      easing: Easing.bezier(0.16, 1, 0.3, 1),
       useNativeDriver: true,
     }).start();
-  }, [progress, delay, duration]);
+  }, [progress, delay, duration, reducedMotion]);
 
   return (
     <Animated.View

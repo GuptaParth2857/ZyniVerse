@@ -5,7 +5,7 @@ import AnnouncementsSection from "@/components/AnnouncementsSection";
 import EventHero from "@/components/EventHero";
 import FeaturedEventCard from "@/components/FeaturedEventCard";
 
-export const revalidate = 86400;
+export const revalidate = 604800; // 7 days - capped to stay inside the ISR write budget
 
 export const metadata: Metadata = {
   title: "Anime Events & Announcements — Conventions, Expo, Premieres",

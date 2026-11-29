@@ -31,7 +31,7 @@ export async function GET(
     },
   });
 
-  return NextResponse.json({ comments }, { headers: { "Cache-Control": "public, s-maxage=300, stale-while-revalidate=600" } });
+  return NextResponse.json({ comments }, { headers: { "Cache-Control": "public, s-maxage=604800, stale-while-revalidate=2592000" } });
 }
 
 export async function POST(

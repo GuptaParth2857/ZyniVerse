@@ -69,7 +69,7 @@ async function main() {
     }
     const { error } = await supabase.storage
       .from("reels")
-      .upload(videoPath, buffer, { contentType, cacheControl: "31536000" });
+      .upload(videoPath, buffer, { contentType, cacheControl: "max-age=31536000, immutable" });
     if (error) throw new Error(`storage upload failed: ${error.message}`);
     videoUrl = supabase.storage.from("reels").getPublicUrl(videoPath)
       .data.publicUrl;

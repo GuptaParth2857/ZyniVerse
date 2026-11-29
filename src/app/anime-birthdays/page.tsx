@@ -11,9 +11,9 @@ import {
 } from "@/lib/anime-birthdays";
 import NativeBannerAd from "@/components/NativeBannerAd";
 
-export const revalidate = 259200; // 24 hours (was 12 hours)
+export const revalidate = 604800; // 7 days - capped to stay inside the ISR write budget
 
-const BASE_URL = process.env.NEXT_PUBLIC_BASE_URL || "https://zyverse.in";
+const BASE_URL = process.env.NEXT_PUBLIC_SOCIAL_BASE_URL || "https://zyverse.in";
 
 export const metadata: Metadata = {
   title: "Anime Birthdays Calendar — Today & This Week (2026)",

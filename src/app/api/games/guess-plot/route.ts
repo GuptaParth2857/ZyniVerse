@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { withDailyPublicCache } from "@/lib/api-cache";
 import { apiLimiter } from "@/lib/rate-limiter";
 
 interface PlotGame { mediaId: number; title: string; plot: string; genres: string[]; year: number; }
@@ -43,12 +44,14 @@ function getDailyGame(): PlotGame {
 
 export async function GET() {
   const game = getDailyGame();
-  return NextResponse.json({
-    mediaId: game.mediaId,
-    plot: game.plot,
-    genres: game.genres,
-    year: game.year,
-  });
+  return withDailyPublicCache(
+    NextResponse.json({
+      mediaId: game.mediaId,
+      plot: game.plot,
+      genres: game.genres,
+      year: game.year,
+    })
+  );
 }
 
 export async function POST(req: NextRequest) {

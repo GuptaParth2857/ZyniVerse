@@ -252,7 +252,7 @@ export async function POST(req: NextRequest) {
         .upload(videoKey, videoBuf, {
           upsert: false,
           contentType: "video/mp4",
-          cacheControl: "31536000",
+          cacheControl: "max-age=31536000, immutable",
         });
       if (uploadError) throw new Error(uploadError.message);
       videoUrl = supabase.storage.from(BUCKET).getPublicUrl(videoKey)
@@ -263,7 +263,7 @@ export async function POST(req: NextRequest) {
           .upload(thumbKey, thumbBuf, {
             upsert: false,
             contentType: thumbType,
-            cacheControl: "31536000",
+            cacheControl: "max-age=31536000, immutable",
           });
         if (!thumbError) {
           thumbnailUrl = supabase.storage.from(BUCKET).getPublicUrl(thumbKey)

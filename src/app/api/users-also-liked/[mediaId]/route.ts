@@ -6,8 +6,8 @@ import { logError } from "@/lib/logger";
 // Public, non-personalised aggregation -> safe to cache at the Vercel CDN.
 // Without an explicit s-maxage every request is a MISS and a billed Node render
 // (plus DB + AniList work).
-const PUBLIC_CACHE = { "Cache-Control": "public, s-maxage=3600, stale-while-revalidate=86400" };
-const SHORT_CACHE = { "Cache-Control": "public, s-maxage=300, stale-while-revalidate=3600" };
+const PUBLIC_CACHE = { "Cache-Control": "public, s-maxage=604800, stale-while-revalidate=2592000" };
+const SHORT_CACHE = { "Cache-Control": "public, s-maxage=604800, stale-while-revalidate=2592000" };
 
 export async function GET(req: NextRequest, { params }: { params: Promise<{ mediaId: string }> }) {
   const { mediaId } = await params;

@@ -216,7 +216,7 @@ export async function GET(req: NextRequest) {
   const enriched = await enrichPostsWithAnimePosters(merged);
 
   const response = NextResponse.json({ posts: enriched, total: total + wikiItems.length + externalItems.length, hasMore: page * limit < total + wikiItems.length + externalItems.length });
-  response.headers.set("Cache-Control", "public, s-maxage=300, stale-while-revalidate=600");
+  response.headers.set("Cache-Control", "public, s-maxage=604800, stale-while-revalidate=2592000");
   return response;
 }
 

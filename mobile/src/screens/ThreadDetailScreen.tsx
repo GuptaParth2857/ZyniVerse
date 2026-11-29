@@ -24,6 +24,7 @@ import { stripMarkdown, timeAgo } from '../utils/helpers';
 import LoadingSpinner from '../components/LoadingSpinner';
 import ErrorView from '../components/ErrorView';
 import FadeInView from '../components/FadeInView';
+import AmbientGlow from '../components/cinematic/AmbientGlow';
 import { SocialAvatar, UserName } from '../components/social/SocialBits';
 
 export default function ThreadDetailScreen() {
@@ -129,8 +130,10 @@ export default function ThreadDetailScreen() {
   );
 
   return (
-    <KeyboardAvoidingView
-      style={[styles.container, { backgroundColor: colors.background }]}
+    <View style={{ flex: 1, backgroundColor: colors.background }}>
+      <AmbientGlow tint={colors.primary || '#a855f7'} tintAlt="#22d3ee" intensity={0.7} />
+      <KeyboardAvoidingView
+      style={[styles.container, { backgroundColor: 'transparent' }]}
       behavior={Platform.OS === 'ios' ? 'padding' : undefined}
       keyboardVerticalOffset={insets.top + 40}
     >
@@ -231,7 +234,8 @@ export default function ThreadDetailScreen() {
           </>
         )}
       </View>
-    </KeyboardAvoidingView>
+      </KeyboardAvoidingView>
+    </View>
   );
 }
 

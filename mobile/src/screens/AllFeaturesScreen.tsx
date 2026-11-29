@@ -1,15 +1,14 @@
-import React, { useMemo, useRef, useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import {
   View,
   Text,
-  SectionList,
   TextInput,
   TouchableOpacity,
   ScrollView,
-  StyleSheet,
 } from 'react-native';
 import { useNavigation } from '@react-navigation/native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useTabBarMetrics } from '../hooks/useTabBarHeight';
 import ScreenHeader from '../components/ScreenHeader';
 import FadeInView from '../components/FadeInView';
 import PressableScale from '../components/PressableScale';
@@ -49,16 +48,13 @@ const SECTIONS: Section[] = [
     title: 'Dub & schedule',
     short: 'Dub & schedule',
     icon: '🎙️',
-    subtitle: 'Native dub tools and stable catalog links',
+    subtitle: 'Native dub tools and catalogs',
     data: [
       { label: 'Dub Hub', emoji: '🇮🇳', screen: 'HindiDub', params: { tab: 'all' } },
       { label: 'Dubbed anime discovery', emoji: '🎙️', screen: 'Dubbed' },
       { label: 'Live dubs', emoji: '📡', screen: 'LiveDubs' },
       { label: 'Daily dub schedule', emoji: '🗓️', screen: 'DailyDubSchedule' },
       { label: 'TV guide', emoji: '📺', screen: 'TVGuide' },
-      // Stable website redirects: the destination can move without breaking the app.
-      { label: 'Open Indian dub catalog', emoji: '🔗', path: '/go/dub/animedubhindi' },
-      { label: 'Open regional dub catalog', emoji: '🔗', path: '/go/dub/desidubanime' },
     ],
   },
   {
@@ -371,13 +367,82 @@ function EmptyState({ query, onClear }: { query: string; onClear: () => void }) 
   );
 }
 
+/** Overview card: a whole category in one glance, no 30-row wall. */
+function CategoryCard({
+  section,
+  onPress,
+}: {
+  section: Section;
+  onPress: () => void;
+}) {
+  const { colors: active } = useTheme();
+  const tint = active.primary;
+  const preview = section.data.slice(0, 3).map((item) => item.label).join(' · ');
+
+  return (
+    <PressableScale
+      accessibilityLabel={`Open ${section.title}`}
+      onPress={onPress}
+      style={[styles.categoryCard, { backgroundColor: active.surface, borderColor: active.border }]}
+    >
+      <View style={[styles.categoryIcon, { backgroundColor: `${tint}1c`, borderColor: `${tint}44` }]}>
+        <Text style={styles.categoryIconText}>{section.icon}</Text>
+      </View>
+      <Text style={[styles.categoryTitle, { color: active.text }]} numberOfLines={2}>
+        {section.title}
+      </Text>
+      <Text style={[styles.categoryCount, { color: tint }]}>
+        {section.data.length} {section.data.length === 1 ? 'tool' : 'tools'}
+      </Text>
+      <Text style={[styles.categoryPreview, { color: active.textDim }]} numberOfLines={2}>
+        {preview}
+      </Text>
+    </PressableScale>
+  );
+}
+
+/** Compact launcher tile used inside a selected category and in search results. */
+function FeatureTile({
+  item,
+  onOpen,
+}: {
+  item: Feature;
+  onOpen: (item: Feature) => void;
+}) {
+  const { colors: active } = useTheme();
+  const tint = active.primary;
+
+  return (
+    <PressableScale
+      accessibilityLabel={`${item.label}, ${
+        item.screen ? 'opens in the app' : 'opens in your browser'
+      }`}
+      onPress={() => void onOpen(item)}
+      style={[styles.tile, { backgroundColor: active.surface, borderColor: active.border }]}
+    >
+      <View style={[styles.tileIcon, { backgroundColor: `${tint}16` }]}>
+        <Text style={styles.tileEmoji}>{item.emoji}</Text>
+      </View>
+      <Text style={[styles.tileLabel, { color: active.text }]} numberOfLines={2}>
+        {item.label}
+      </Text>
+      <Text style={[styles.tileKind, { color: active.textDim }]} numberOfLines={1}>
+        {item.screen ? 'In app' : 'On website'}
+      </Text>
+    </PressableScale>
+  );
+}
+
 export default function AllFeaturesScreen() {
   const navigation = useNavigation<any>();
   const insets = useSafeAreaInsets();
+  const { tabBarHeight } = useTabBarMetrics();
   const { colors: active, isLaunch } = useTheme();
   const tint = active.primary;
   const [query, setQuery] = useState('');
-  const listRef = useRef<SectionList<Feature, Section>>(null);
+  // null = category overview. Selecting one replaces the wall of rows with a
+  // short tile grid, so the page never turns into an endless scroll.
+  const [activeSection, setActiveSection] = useState<number | null>(null);
 
   const sections = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -428,16 +493,17 @@ export default function AllFeaturesScreen() {
     }
   };
 
-  const scrollToSection = (index: number) => {
-    listRef.current?.scrollToLocation({
-      sectionIndex: index,
-      itemIndex: 0,
-      viewOffset: 92,
-      animated: true,
-    });
+  const surprise = () => {
+    const pick = FEATURED_ITEMS[Math.floor(Math.random() * FEATURED_ITEMS.length)];
+    if (pick) void open(pick.item);
   };
 
   const trimmedQuery = query.trim();
+  const selected = activeSection === null ? null : SECTIONS[activeSection];
+  const searchResults = useMemo(
+    () => (trimmedQuery ? sections.flatMap((section) => section.data) : []),
+    [sections, trimmedQuery]
+  );
 
   return (
     <View style={styles.container}>
@@ -485,86 +551,141 @@ export default function AllFeaturesScreen() {
             keyboardShouldPersistTaps="handled"
             contentContainerStyle={styles.chipRow}
           >
-            {SECTIONS.map((section, index) => (
-              <PressableScale
-                key={section.title}
-                accessibilityLabel={`Jump to ${section.title}`}
-                onPress={() => scrollToSection(index)}
-                style={[styles.chip, { borderColor: active.border, backgroundColor: active.surface }]}
+            <PressableScale
+              accessibilityLabel="Show all categories"
+              onPress={() => setActiveSection(null)}
+              style={[
+                styles.chip,
+                {
+                  borderColor: activeSection === null ? tint : active.border,
+                  backgroundColor: activeSection === null ? `${tint}22` : active.surface,
+                },
+              ]}
+            >
+              <Text style={styles.chipEmoji}>✦</Text>
+              <Text
+                style={[
+                  styles.chipText,
+                  { color: activeSection === null ? tint : active.textMuted },
+                ]}
               >
-                <Text style={styles.chipEmoji}>{section.icon}</Text>
-                <Text style={[styles.chipText, { color: active.textMuted }]}>{section.short}</Text>
-              </PressableScale>
-            ))}
+                All
+              </Text>
+            </PressableScale>
+            {SECTIONS.map((section, index) => {
+              const picked = activeSection === index;
+              return (
+                <PressableScale
+                  key={section.title}
+                  accessibilityLabel={`Show ${section.title}`}
+                  onPress={() => setActiveSection(index)}
+                  style={[
+                    styles.chip,
+                    {
+                      borderColor: picked ? tint : active.border,
+                      backgroundColor: picked ? `${tint}22` : active.surface,
+                    },
+                  ]}
+                >
+                  <Text style={styles.chipEmoji}>{section.icon}</Text>
+                  <Text
+                    style={[styles.chipText, { color: picked ? tint : active.textMuted }]}
+                  >
+                    {section.short}
+                  </Text>
+                </PressableScale>
+              );
+            })}
           </ScrollView>
         )}
       </FadeInView>
 
-      <SectionList<Feature, Section>
-        ref={listRef}
-        sections={sections}
-        keyExtractor={(item, index) => `${item.label}-${index}`}
-        ListHeaderComponent={
+      <ScrollView
+        contentContainerStyle={[styles.pageContent, { paddingBottom: tabBarHeight + 16 }]}
+        keyboardShouldPersistTaps="handled"
+        showsVerticalScrollIndicator={false}
+      >
+        {trimmedQuery ? (
+          <>
+            <View style={styles.detailHead}>
+              <Text style={[styles.detailTitle, { color: active.text }]}>🔎 Results</Text>
+              <Text style={[styles.detailCount, { color: tint }]}>{resultCount}</Text>
+            </View>
+            {searchResults.length > 0 ? (
+              <View style={styles.tileGrid}>
+                {searchResults.map((item, index) => (
+                  <FeatureTile key={`${item.label}-${index}`} item={item} onOpen={open} />
+                ))}
+              </View>
+            ) : (
+              <FadeInView delay={40}>
+                <EmptyState query={trimmedQuery} onClear={() => setQuery('')} />
+              </FadeInView>
+            )}
+          </>
+        ) : selected ? (
+          <>
+            <View style={styles.detailHead}>
+              <PressableScale
+                accessibilityLabel="Back to all categories"
+                onPress={() => setActiveSection(null)}
+                style={[
+                  styles.backBtn,
+                  { backgroundColor: active.surface, borderColor: active.border },
+                ]}
+              >
+                <Text style={[styles.backText, { color: tint }]}>← All</Text>
+              </PressableScale>
+              <View style={styles.detailCopy}>
+                <Text style={[styles.detailTitle, { color: active.text }]}>
+                  {selected.icon} {selected.title}
+                </Text>
+                <Text style={[styles.detailSub, { color: active.textDim }]} numberOfLines={1}>
+                  {selected.subtitle}
+                </Text>
+              </View>
+              <Text style={[styles.detailCount, { color: tint }]}>{selected.data.length}</Text>
+            </View>
+            <View style={styles.tileGrid}>
+              {selected.data.map((item, index) => (
+                <FeatureTile key={`${item.label}-${index}`} item={item} onOpen={open} />
+              ))}
+            </View>
+          </>
+        ) : (
           <>
             <CatalogHero />
             <FeaturedRail onOpen={open} />
+            <View style={styles.overviewHead}>
+              <View style={styles.overviewCopy}>
+                <Text style={[styles.overviewTitle, { color: active.text }]}>Pick a lane</Text>
+                <Text style={[styles.overviewSub, { color: active.textDim }]}>
+                  Tap a category — no endless list.
+                </Text>
+              </View>
+              <PressableScale
+                accessibilityLabel="Open a surprise feature"
+                onPress={surprise}
+                style={[
+                  styles.surpriseBtn,
+                  { backgroundColor: `${tint}22`, borderColor: `${tint}55` },
+                ]}
+              >
+                <Text style={[styles.surpriseText, { color: tint }]}>🎲 Surprise</Text>
+              </PressableScale>
+            </View>
+            <View style={styles.categoryGrid}>
+              {SECTIONS.map((section, index) => (
+                <CategoryCard
+                  key={section.title}
+                  section={section}
+                  onPress={() => setActiveSection(index)}
+                />
+              ))}
+            </View>
           </>
-        }
-        ListEmptyComponent={
-          <FadeInView delay={40}>
-            <EmptyState query={trimmedQuery} onClear={() => setQuery('')} />
-          </FadeInView>
-        }
-        renderSectionHeader={({ section }) => (
-          <View style={styles.sectionHead}>
-            <View
-              style={[
-                styles.sectionIcon,
-                { backgroundColor: `${tint}1a`, borderColor: `${tint}44` },
-              ]}
-            >
-              <Text style={styles.sectionIconText}>{section.icon}</Text>
-            </View>
-            <View style={styles.sectionTitleWrap}>
-              <Text style={[styles.sectionTitle, { color: active.text }]}>{section.title}</Text>
-              <Text style={[styles.sectionSubtitle, { color: active.textDim }]} numberOfLines={1}>
-                {section.subtitle}
-              </Text>
-            </View>
-            <Text style={[styles.sectionCount, { color: tint, backgroundColor: `${tint}1a` }]}>
-              {section.data.length}
-            </Text>
-          </View>
         )}
-        renderItem={({ item }) => (
-          <PressableScale
-            accessibilityLabel={`${item.label}, ${
-              item.screen ? 'opens in the app' : 'opens in your browser'
-            }`}
-            onPress={() => void open(item)}
-            style={[styles.row, { backgroundColor: active.surface, borderColor: active.border }]}
-          >
-            <View style={[styles.rowEmoji, { backgroundColor: `${tint}16` }]}>
-              <Text style={styles.rowEmojiText}>{item.emoji}</Text>
-            </View>
-            <View style={styles.rowText}>
-              <Text style={[styles.rowLabel, { color: active.text }]} numberOfLines={1}>
-                {item.label}
-              </Text>
-              <Text style={[styles.rowKind, { color: active.textDim }]}>
-                {item.screen ? 'Opens in the app' : 'Opens in your browser'}
-              </Text>
-            </View>
-            <Text style={[styles.chevron, { color: active.textDim }]}>›</Text>
-          </PressableScale>
-        )}
-        contentContainerStyle={{ paddingBottom: insets.bottom + spacing.xxl }}
-        keyboardShouldPersistTaps="handled"
-        showsVerticalScrollIndicator={false}
-        stickySectionHeadersEnabled={false}
-        initialNumToRender={12}
-        windowSize={7}
-      />
+      </ScrollView>
     </View>
   );
 }
@@ -783,6 +904,146 @@ const styles = themed(() => ({
     textAlign: 'center',
     fontSize: 10,
     fontWeight: '800',
+  },
+  pageContent: {
+    paddingTop: spacing.xs,
+  },
+  overviewHead: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: spacing.sm,
+    paddingHorizontal: spacing.md,
+    paddingTop: spacing.lg,
+    paddingBottom: spacing.sm,
+  },
+  overviewCopy: { flex: 1 },
+  overviewTitle: {
+    fontSize: fontSize.md,
+    fontWeight: '800',
+  },
+  overviewSub: {
+    marginTop: 2,
+    fontSize: 10,
+  },
+  surpriseBtn: {
+    paddingHorizontal: spacing.sm + 2,
+    paddingVertical: 7,
+    borderRadius: borderRadius.full,
+    borderWidth: 1,
+  },
+  surpriseText: {
+    fontSize: fontSize.xs,
+    fontWeight: '800',
+  },
+  categoryGrid: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    paddingHorizontal: spacing.md,
+    gap: spacing.sm,
+  },
+  categoryCard: {
+    width: '47%',
+    flexGrow: 0,
+    padding: spacing.sm + 2,
+    borderRadius: borderRadius.lg,
+    borderWidth: 1,
+  },
+  categoryIcon: {
+    width: 36,
+    height: 36,
+    borderRadius: borderRadius.md,
+    borderWidth: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  categoryIconText: {
+    fontSize: 19,
+  },
+  categoryTitle: {
+    marginTop: spacing.sm,
+    fontSize: fontSize.sm,
+    fontWeight: '800',
+  },
+  categoryCount: {
+    marginTop: 2,
+    fontSize: 10,
+    fontWeight: '800',
+  },
+  categoryPreview: {
+    marginTop: spacing.xs,
+    fontSize: 9.5,
+    lineHeight: 14,
+  },
+  detailHead: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm,
+    paddingHorizontal: spacing.md,
+    paddingTop: spacing.sm,
+    paddingBottom: spacing.md,
+  },
+  backBtn: {
+    paddingHorizontal: spacing.sm + 2,
+    paddingVertical: 7,
+    borderRadius: borderRadius.full,
+    borderWidth: 1,
+  },
+  backText: {
+    fontSize: fontSize.xs,
+    fontWeight: '800',
+  },
+  detailCopy: { flex: 1 },
+  detailTitle: {
+    fontSize: fontSize.md,
+    fontWeight: '800',
+  },
+  detailSub: {
+    marginTop: 2,
+    fontSize: 10,
+  },
+  detailCount: {
+    minWidth: 30,
+    paddingHorizontal: 7,
+    paddingVertical: 4,
+    borderRadius: borderRadius.full,
+    textAlign: 'center',
+    fontSize: 10,
+    fontWeight: '800',
+    backgroundColor: `${colors.primary}1a`,
+  },
+  tileGrid: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    paddingHorizontal: spacing.md,
+    gap: spacing.sm,
+  },
+  tile: {
+    width: '47%',
+    flexGrow: 0,
+    minHeight: 92,
+    padding: spacing.sm + 2,
+    borderRadius: borderRadius.md,
+    borderWidth: 1,
+  },
+  tileIcon: {
+    width: 34,
+    height: 34,
+    borderRadius: borderRadius.sm + 4,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  tileEmoji: {
+    fontSize: 18,
+  },
+  tileLabel: {
+    marginTop: spacing.sm,
+    fontSize: fontSize.xs,
+    fontWeight: '700',
+  },
+  tileKind: {
+    marginTop: 2,
+    fontSize: 9,
   },
   row: {
     flexDirection: 'row',

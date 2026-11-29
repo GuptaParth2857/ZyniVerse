@@ -29,6 +29,10 @@ import CursorGlow from "@/components/CursorGlow";
 import ScrollProgress from "@/components/ScrollProgress";
 import { Analytics } from "@vercel/analytics/next";
 import { SpeedInsights } from "@vercel/speed-insights/next";
+import {
+  HUMAN_VERIFICATION_KEY,
+  HUMAN_VERIFICATION_TTL_MS,
+} from "@/lib/safe-json";
 
 const rajdhani = Rajdhani({
   variable: "--font-rajdhani",
@@ -51,7 +55,14 @@ const jetbrainsMono = JetBrains_Mono({
   display: "swap",
 });
 
-const BASE_URL = process.env.NEXT_PUBLIC_BASE_URL || "https://zyverse.in";
+const BASE_URL = process.env.NEXT_PUBLIC_SOCIAL_BASE_URL || "https://zyverse.in";
+/**
+ * Social crawlers must never see a localhost og:image URL. Local/dev builds set
+ * NEXT_PUBLIC_BASE_URL to http://localhost:3000, which makes WhatsApp/Instagram
+ * fail to fetch the card and fall back to an ugly generic thumbnail. The public
+ * share domain is fixed unless explicitly overridden.
+ */
+const SOCIAL_BASE_URL = process.env.NEXT_PUBLIC_SOCIAL_BASE_URL || "https://zyverse.in";
 
 export const viewport: Viewport = {
   themeColor: "#d946ef",
@@ -62,7 +73,7 @@ export const viewport: Viewport = {
 };
 
 export const metadata: Metadata = {
-  metadataBase: new URL(BASE_URL),
+  metadataBase: new URL(SOCIAL_BASE_URL),
   title: {
     default: "ZyniVerse — Anime Watch Order, Filler Guides & Schedule",
     template: "%s | ZyniVerse — Free Anime Platform",
@@ -91,7 +102,7 @@ export const metadata: Metadata = {
     siteName: "ZyniVerse",
     // Global-English default; India-specific routes keep their own targeting.
     locale: "en_US",
-    url: BASE_URL,
+    url: SOCIAL_BASE_URL,
     // NOTE: no `images` here on purpose. The site-wide card comes from the
     // file convention (src/app/opengraph-image.tsx), which Next applies only to
     // routes that don't set `openGraph.images` themselves. Setting it here
@@ -127,6 +138,10 @@ export const metadata: Metadata = {
   },
 };
 
+// Runs before the splash is parsed. If the human check is needed, the splash is
+// skipped entirely so users never see two full-screen overlays back to back.
+const HUMAN_GATE_BOOTSTRAP = `(function(){var mark=function(){var h=document.documentElement;h.setAttribute('data-zyni-human-gate','');if(!document.getElementById('zyni-gate-splash-style')){var s=document.createElement('style');s.id='zyni-gate-splash-style';s.textContent='html[data-zyni-human-gate] .zv-splash{display:none!important}';document.head.appendChild(s);}};try{var p=location.pathname;if(p.length>1&&p.charAt(p.length-1)==='/')p=p.slice(0,-1);var exempt=p==='/verify-human'||p==='/login'||p==='/register'||p==='/auth/mobile-done';var t=Number(localStorage.getItem('${HUMAN_VERIFICATION_KEY}')||0);if(!exempt&&!(t>Date.now()-${HUMAN_VERIFICATION_TTL_MS}))mark();}catch(e){mark();}})();`;
+
 export default function RootLayout({
   children,
 }: Readonly<{
@@ -143,6 +158,11 @@ export default function RootLayout({
       suppressHydrationWarning
     >
       <head>
+        <Script
+          id="zyni-human-gate-bootstrap"
+          strategy="beforeInteractive"
+          dangerouslySetInnerHTML={{ __html: HUMAN_GATE_BOOTSTRAP }}
+        />
         <link rel="preconnect" href="https://img.anili.st" />
         <link rel="preconnect" href="https://s4.anilist.co" />
         <link rel="dns-prefetch" href="https://img.anili.st" />
@@ -290,8 +310,10 @@ export default function RootLayout({
         className="min-h-full flex flex-col pb-[calc(4.25rem+env(safe-area-inset-bottom))] md:pb-0"
         suppressHydrationWarning
       >
-        <SplashScreen />
-        <HumanVerificationGate />
+        <div data-site-chrome className="contents">
+          <SplashScreen />
+          <HumanVerificationGate />
+        </div>
         <Script
           src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-5241033119281791"
           strategy="lazyOnload"
@@ -309,23 +331,25 @@ export default function RootLayout({
             <ScrollProgress />
             <CursorGlow />
             <OnboardingGate />
-            <Navbar />
+            <div data-site-chrome className="contents"><Navbar /></div>
             <main className="flex-1"><RouteTransition>{children}</RouteTransition></main>
             {/* Native banner between content and footer */}
-            <NativeBannerAd className="mx-auto max-w-7xl px-4 sm:px-6 py-2" />
-            <div className="mx-auto max-w-7xl px-4 sm:px-6 py-4">
-              <AdBanner placement="global-footer" type="banner" />
+            <div data-site-chrome className="contents">
+              <NativeBannerAd className="mx-auto max-w-7xl px-4 sm:px-6 py-2" />
+              <div className="mx-auto max-w-7xl px-4 sm:px-6 py-4">
+                <AdBanner placement="global-footer" type="banner" />
+              </div>
+              {/* Sitewide Social Bar – floating sticky widget */}
+              <DeferredWidgets />
+              <MobileNav />
+              <BackToTop />
+              <Footer />
+              <CookieConsent />
+              <ServiceWorkerRegistration />
+              <OfflineStatus />
+              <InstallPrompt />
+              <ChristmasSnow />
             </div>
-            {/* Sitewide Social Bar – floating sticky widget */}
-            <DeferredWidgets />
-            <MobileNav />
-            <BackToTop />
-            <Footer />
-            <CookieConsent />
-            <ServiceWorkerRegistration />
-            <OfflineStatus />
-            <InstallPrompt />
-            <ChristmasSnow />
           </Providers>
         </AuthProvider>
         {/* Vercel Analytics/Speed Insights disabled by default to save quota.

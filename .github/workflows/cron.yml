@@ -16,9 +16,12 @@ name: ZyniVerse crons
 # `nextQuery` to resume with, and this workflow keeps calling until the job
 # reports `nextQuery: null`. Jobs that fit in one call just return `null`.
 #
-# Required repo settings (Settings -> Secrets and variables -> Actions):
+# Required repo setting (Settings -> Secrets and variables -> Actions):
 #   - secret  CRON_SECRET      must match the value in Vercel's env vars
-#   - variable BASE_URL        e.g. https://zyverse.in
+#
+# BASE_URL is public and defaults to the canonical https://zyverse.in, so a
+# missing Actions variable can no longer break every scheduled run. The check
+# below still rejects a non-canonical host before sending the Bearer secret.
 #
 # Note: schedules are UTC, and GitHub queues them during peak load, so a run
 # can land up to ~15 minutes late — sometimes hours. These jobs are daily/weekly
@@ -142,15 +145,19 @@ jobs:
       - name: Hit cron endpoints
         if: steps.due.outputs.list != ''
         env:
-          BASE: ${{ vars.BASE_URL }}
+          BASE: ${{ vars.BASE_URL || 'https://zyverse.in' }}
           SECRET: ${{ secrets.CRON_SECRET }}
           LIST: ${{ steps.due.outputs.list }}
         run: |
           set -uo pipefail
-          if [ -z "${BASE:-}" ] || [ -z "${SECRET:-}" ]; then
-            echo "::error::BASE_URL variable or CRON_SECRET secret is missing"
+          if [ -z "${SECRET:-}" ]; then
+            echo "::error::CRON_SECRET secret missing — add it under repo Settings -> Secrets and variables -> Actions -> Secrets"
             exit 1
           fi
+          case "$BASE" in
+            https://zyverse.in|https://zyverse.in/*) ;;
+            *) echo "::error::BASE_URL must be https://zyverse.in (got '${BASE}')"; exit 1 ;;
+          esac
 
           failed=0
           for name in $LIST; do

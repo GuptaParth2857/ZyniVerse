@@ -83,10 +83,10 @@ function setCache(key: string, data: unknown): void {
 async function fetchJson(path: string): Promise<{ items?: unknown[] }> {
   const sep = path.includes("?") ? "&" : "?";
   const res = await fetch(`${ENDPOINT}${path}${sep}key=${API_KEY}`, {
-    // 24h — YouTube video metadata is effectively static, and this fetch is the
-    // lowest `next.revalidate` inside the routes that use it, so it sets their
-    // effective ISR window.
-    next: { revalidate: 24 * 60 * 60 },
+    // 7d — YouTube metadata is effectively static, and this fetch used to be
+    // the lowest `next.revalidate` in every route that uses it, forcing a 24h
+    // ISR window. Keep it at the shared weekly cap.
+    next: { revalidate: 604800 /* 7d data cache - capped to stay inside the ISR write budget */ },
   });
   if (!res.ok) {
     throw new Error(`YouTube API request failed (${res.status})`);

@@ -2,30 +2,27 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as SecureStore from 'expo-secure-store';
 import { NativeModules } from 'react-native';
 import { directImageUrl, unproxyImageUrl } from '../lib/avatar-src';
-import {
-  isTrustedPlatformUrl,
-  platformLabelForUrl,
-  trustedExternalUrl,
-} from '../utils/safeLinks';
 import { lookupDirectFiller } from './fillerDirect';
 import { supabaseSelect, withDirectFallback } from './supabasePublic';
 import {
   directAiringSchedule,
+  directAnimeDetail,
   directBatch,
   directCharacterSearch,
   directCharacters,
   directCharactersByIds,
   directGenres,
   directListPath,
+  directMediaByMalId,
   directMediaByTitle,
   directMediaPage,
   directPagedPath,
   directSearch,
-  directStreamingData,
   directSuggestions,
 } from './anilistDirect';
 import {
   Anime,
+  AnimeDubStatusResponse,
   CharacterEdge,
   CharactersResponse,
   DubStatus,
@@ -40,6 +37,7 @@ import {
   DubOverviewResponse,
   LiveDubScheduleResponse,
   FillerData,
+  IndianDubRole,
   ForumCategory,
   ForumPost,
   ForumThread,
@@ -75,17 +73,15 @@ import {
   StoryItem,
   SubscriptionState,
 } from '../types/social';
+import { dubFormat, dubSearchTitle, dubTitleKey } from '../utils/dub-title';
 
 export const WEB_HOST = 'https://zyverse.in';
 const WEB_API = `${WEB_HOST}/api`;
-const ANILIST_GQL = 'https://graphql.anilist.co';
-// Sent with API requests so the server can prefer official app traffic over
-// generic scrapers. Secret header is defense-in-depth (APK can be inspected) but
-// allows server/WAF to distinguish official app builds from simple header spoofing.
+// Sent with API requests so the server can distinguish the official app from
+// generic scrapers. No secret is shipped in the APK; the server verifies this
+// client header and enforces auth separately.
 const APP_CLIENT_HEADER = 'x-zyniverse-client';
 const APP_CLIENT_VALUE = 'zyniverse-mobile-v1';
-const APP_SECRET_HEADER = 'x-zyniverse-app-secret';
-const APP_SECRET_VALUE = '7730b4e789b9bc920463bb47fe99cba6de35403c7b8305f5679718aa98ab81e5';
 
 const DEVICE_KEY = 'zt_ct_device';
 const SESSION_COOKIE_KEY = 'zt_session_cookie';
@@ -154,7 +150,8 @@ const inFlightReads = new Map<string, Promise<unknown>>();
 async function fetchWithCache<T>(
   key: string,
   fetcher: () => Promise<T>,
-  ttlMs = CACHE_TTL_MS
+  ttlMs = CACHE_TTL_MS,
+  allowStale = true
 ): Promise<T> {
   let network = inFlightReads.get(key) as Promise<T> | undefined;
   if (!network) {
@@ -171,7 +168,10 @@ async function fetchWithCache<T>(
       });
   }
 
-  const cached = (await cacheGet<T>(key, ttlMs)) ?? (await cacheGet<T>(key, STALE_CACHE_TTL_MS));
+  // Availability data must never reuse a week-old answer when offline.
+  const cached =
+    (await cacheGet<T>(key, ttlMs)) ??
+    (allowStale ? await cacheGet<T>(key, STALE_CACHE_TTL_MS) : null);
   if (cached === null) return network;
 
   const first = await Promise.race([
@@ -218,49 +218,132 @@ export function mediaImageUrl(value?: string | null): string | null {
 /* Dub catalog artwork                                                 */
 /* ------------------------------------------------------------------ */
 
-const DUB_POSTER_CACHE = new Map<string, string | null>();
-
-function dubTitleKey(title?: string | null): string {
-  return (title || '')
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, ' ')
-    .replace(/\b(season|episode|ep|dub|dubbed|hindi|tamil|telugu|english)\b/g, ' ')
-    .replace(/\s+/g, ' ')
-    .trim();
+interface DubPosterCacheEntry {
+  v: string | null;
+  t: number;
 }
 
-/** Direct AniList cover for a scraped title; original poster is the fallback. */
-async function anilistPoster(title: string, original?: string | null): Promise<string | null> {
-  const key = dubTitleKey(title);
+const DUB_POSTER_CACHE = new Map<string, DubPosterCacheEntry>();
+const DUB_POSTER_TTL_MS = 7 * 24 * 60 * 60 * 1000;
+// A missing cover is a temporary "not found", not a fact about the anime.
+const DUB_POSTER_NEGATIVE_TTL_MS = 2 * 60 * 1000;
+
+function cachedDubPoster(key?: string | null): string | null | undefined {
+  if (!key) return undefined;
+  const entry = DUB_POSTER_CACHE.get(key);
+  if (!entry) return undefined;
+  const ttl = entry.v ? DUB_POSTER_TTL_MS : DUB_POSTER_NEGATIVE_TTL_MS;
+  if (Date.now() - entry.t > ttl) {
+    DUB_POSTER_CACHE.delete(key);
+    return undefined;
+  }
+  return entry.v;
+}
+
+function rememberDubPoster(key: string | null, cover: string | null): void {
+  if (!key) return;
+  DUB_POSTER_CACHE.set(key, { v: cover, t: Date.now() });
+}
+
+function coverFromMedia(media: any): string | null {
+  return media?.coverImage?.extraLarge || media?.coverImage?.large || media?.coverImage?.medium || null;
+}
+
+/**
+ * Official AniList cover for a dub row. A MAL id is authoritative; title search
+ * is the fallback. The original poster stays in place when neither resolves.
+ */
+async function anilistPoster(
+  title: string,
+  original?: string | null,
+  malId?: number | null,
+  searchTitle?: string | null,
+  kind?: string | null
+): Promise<string | null> {
+  // A usable poster must never be replaced by a speculative AniList search.
+  // SafeImage already walks direct URL -> proxy -> cover lookup when a URL is
+  // dead, so proactive hydration only handles rows with no artwork at all.
+  const originalUrl = typeof original === 'string' ? original.trim() : '';
+  if (originalUrl && !/^(?:null|undefined|none)$/i.test(originalUrl)) return originalUrl;
+
+  // Scraped rows often carry a truncated visible title. The slug-derived title
+  // is real catalogue data and gives AniList a much better search term.
+  const queryTitle = (searchTitle || title || '').trim();
+  const format = dubFormat(kind);
+  const idKey = Number.isFinite(Number(malId)) && Number(malId) > 0 ? `mal_${Number(malId)}` : null;
+  const key = format ? `${dubTitleKey(queryTitle)}_${format}` : dubTitleKey(queryTitle);
+  const titleKey = dubTitleKey(title);
+  const cacheKeys = [idKey, key, titleKey !== key ? titleKey : null].filter(
+    (value): value is string => !!value
+  );
+
+  const remember = (cover: string | null) => {
+    for (const cacheKey of cacheKeys) rememberDubPoster(cacheKey, cover);
+  };
+
+  const cachedCover = cacheKeys.map(cachedDubPoster).find(Boolean);
+  if (cachedCover) return cachedCover;
+  if (key && cachedDubPoster(key) === null) return original || null;
+
+  let poster: string | null = null;
+  if (idKey) {
+    try {
+      poster = coverFromMedia(await directMediaByMalId(Number(malId)));
+    } catch {
+      // Keep the original URL. A throttle must not be remembered as "no cover".
+      return original || null;
+    }
+    if (poster) {
+      remember(poster);
+      return poster;
+    }
+    rememberDubPoster(idKey, null);
+  }
+
   if (!key) return original || null;
-  if (DUB_POSTER_CACHE.has(key)) return DUB_POSTER_CACHE.get(key) || original || null;
   try {
-    const media = await directMediaByTitle(title);
-    const poster =
-      media?.coverImage?.extraLarge || media?.coverImage?.large || media?.coverImage?.medium || null;
-    DUB_POSTER_CACHE.set(key, poster);
-    return poster || original || null;
+    poster = coverFromMedia(await directMediaByTitle(queryTitle, { format }));
   } catch {
     return original || null;
   }
+  remember(poster);
+  return poster || original || null;
 }
 
 /** Hydrate scraped dub rows in small parallel batches without blocking the UI forever. */
-async function hydrateDubPosters<T extends { title: string; posterUrl?: string | null }>(
-  rows: T[]
+async function hydratePosterField<T extends { title: string }>(
+  rows: T[],
+  field: 'posterUrl' | 'image'
 ): Promise<T[]> {
   if (!rows?.length) return rows;
   const out = [...rows];
   for (let i = 0; i < out.length; i += 6) {
     const chunk = out.slice(i, i + 6);
     const posters = await Promise.all(
-      chunk.map((row) => anilistPoster(row.title, row.posterUrl))
+      chunk.map((row) => {
+        const raw = row as any;
+        return anilistPoster(
+          row.title,
+          raw[field],
+          raw.mal_id ?? raw.malId,
+          dubSearchTitle(raw),
+          raw.kind
+        );
+      })
     );
     chunk.forEach((row, index) => {
-      out[i + index] = { ...row, posterUrl: posters[index] };
+      const patched: any = { ...row };
+      patched[field] = posters[index];
+      out[i + index] = patched as T;
     });
   }
   return out;
+}
+
+async function hydrateDubPosters<T extends { title: string; posterUrl?: string | null }>(
+  rows: T[]
+): Promise<T[]> {
+  return hydratePosterField(rows, 'posterUrl');
 }
 
 async function hydrateLiveDubSchedule(data: any): Promise<any> {
@@ -281,7 +364,6 @@ async function fetchWithTimeout(
   const headers = new Headers(init?.headers || undefined);
   if (url.startsWith(WEB_API)) {
     if (!headers.has(APP_CLIENT_HEADER)) headers.set(APP_CLIENT_HEADER, APP_CLIENT_VALUE);
-    if (APP_SECRET_VALUE && !headers.has(APP_SECRET_HEADER)) headers.set(APP_SECRET_HEADER, APP_SECRET_VALUE);
   }
   try {
     return await fetch(url, {
@@ -389,21 +471,6 @@ function normalizeAnime(raw: any): Anime {
   if (raw.idMal != null && raw.malId == null) raw.malId = raw.idMal;
   if (raw.malId != null && raw.idMal == null) raw.idMal = raw.malId;
 
-  // AniList often has an official platform URL in `externalLinks` even when it
-  // has no per-episode `streamingEpisodes` for a title. Surface those as watch
-  // rows, but never pass an unvetted third-party URL to the UI.
-  const directEpisodes = Array.isArray(raw.streamingEpisodes)
-    ? raw.streamingEpisodes.filter((ep: any) => ep?.url)
-    : [];
-  if (directEpisodes.length === 0 && Array.isArray(raw.externalLinks)) {
-    raw.streamingEpisodes = raw.externalLinks
-      .filter((link: any) => isTrustedPlatformUrl(link?.url))
-      .map((link: any) => ({
-        title: link.site || 'Watch on official platform',
-        url: link.url,
-      }))
-      .slice(0, 12);
-  }
   return raw as Anime;
 }
 
@@ -449,7 +516,7 @@ function ensureLegacySessionMigrated(): Promise<void> {
   return legacySessionMigration;
 }
 
-async function saveSessionToStorage(stored: string, _user?: User | null): Promise<void> {
+async function saveSessionToStorage(stored: string, user?: User | null): Promise<void> {
   // A different account must never see the previous one's cached reads.
   await clearReadCache();
   const token = tokenFromCookie(stored);
@@ -458,12 +525,15 @@ async function saveSessionToStorage(stored: string, _user?: User | null): Promis
     if (token) await SecureStore.setItemAsync(SESSION_TOKEN_KEY, token);
     else await SecureStore.deleteItemAsync(SESSION_TOKEN_KEY);
   } catch {}
-  // Defense in depth: never leave a plaintext copy behind.
+  // Keep only the signed-in profile for offline UI. The raw JWT stays in
+  // SecureStore; deleting the cached user here made email sign-in look signed
+  // out whenever /mobile/me briefly failed.
+  if (user) await writeCachedUser(user);
   try {
-    await SecureStore.deleteItemAsync(CACHED_USER_KEY);
+    await AsyncStorage.removeItem(CACHED_USER_KEY);
   } catch {}
   try {
-    await AsyncStorage.multiRemove([SESSION_COOKIE_KEY, SESSION_TOKEN_KEY, CACHED_USER_KEY]);
+    await AsyncStorage.multiRemove([SESSION_COOKIE_KEY, SESSION_TOKEN_KEY]);
   } catch {}
 }
 
@@ -566,6 +636,27 @@ async function clearCachedUser(): Promise<void> {
   }
 }
 
+/** Remove every local trace of a session after the server rejects it. */
+async function clearStoredSession(): Promise<void> {
+  try {
+    await Promise.all([
+      SecureStore.deleteItemAsync(SESSION_COOKIE_KEY),
+      SecureStore.deleteItemAsync(SESSION_TOKEN_KEY),
+      SecureStore.deleteItemAsync(CACHED_USER_KEY),
+    ]);
+  } catch {
+    /* ignore */
+  }
+  try {
+    await AsyncStorage.multiRemove([SESSION_COOKIE_KEY, SESSION_TOKEN_KEY, CACHED_USER_KEY]);
+    legacySessionMigration = null;
+  } catch {
+    /* ignore */
+  }
+  await clearNativeCookies();
+  await clearReadCache();
+}
+
 /**
  * Offline-safe identity for device-local storage. Unlike `getCurrentUser()`,
  * this never calls the network and is only an owner hint, never a session proof.
@@ -602,7 +693,12 @@ async function fetchSessionUser(): Promise<SessionLookup> {
         await writeCachedUser(user);
         return { kind: 'user', user };
       }
-      if (res.status === 401) return { kind: 'unauthorized' };
+      if (res.status === 401) {
+        // A real expired/revoked session must not keep `isLoggedIn()` true via
+        // a stale cookie or Bearer token.
+        await clearStoredSession();
+        return { kind: 'unauthorized' };
+      }
       if (
         attempt === 0 &&
         (res.status === 421 || res.status === 425 || res.status === 429 || res.status >= 500)
@@ -731,17 +827,43 @@ async function login(email: string, password: string, totp?: string): Promise<Us
   return loginWithMobileSession(email, password, totp);
 }
 
+export interface RegistrationPending {
+  requiresVerification: true;
+  email: string;
+  username: string;
+}
+
+/**
+ * Signup no longer auto-logs in: the server requires an email verification
+ * token before credentials can sign in. Return the pending state so the screen
+ * can offer a resend instead of silently failing on the next login.
+ */
 async function register(
   email: string,
   username: string,
   password: string
-): Promise<User> {
-  await requestJson(`${WEB_API}/register`, {
+): Promise<RegistrationPending> {
+  const data = await requestJson<{ requiresVerification?: boolean; email?: string; username?: string }>(
+    `${WEB_API}/register`,
+    {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ action: 'register', email, username, password }),
+    }
+  );
+  return {
+    requiresVerification: true,
+    email: data?.email || email,
+    username: data?.username || username,
+  };
+}
+
+async function resendVerification(email: string): Promise<void> {
+  await requestJson(`${WEB_API}/auth/resend-verification`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ action: 'register', email, username, password }),
+    body: JSON.stringify({ email }),
   });
-  return login(email, password);
 }
 
 async function clearNativeCookies(): Promise<void> {
@@ -817,7 +939,10 @@ async function clearReadCache(): Promise<void> {
 
 export async function isLoggedIn(): Promise<boolean> {
   const [cookie, token] = await Promise.all([readCookie(), readSessionToken()]);
-  return cookie !== null || token !== null;
+  if (!cookie && !token) return false;
+  // Presence alone used to keep an expired JWT "logged in" after a 401. The
+  // shared lookup clears revoked sessions and still honours offline cache.
+  return !!(await getCurrentUser());
 }
 
 /**
@@ -845,111 +970,14 @@ export async function getWebBridgeToken(): Promise<string | null> {
 /* Public media catalogue                                              */
 /* ------------------------------------------------------------------ */
 
-const ANIME_DETAIL_QUERY = `
-  query ($id: Int) {
-    Media(id: $id, type: ANIME) {
-      id
-      idMal
-      title { romaji english native userPreferred }
-      coverImage { extraLarge large medium color }
-      bannerImage
-      description(asHtml: false)
-      type
-      format
-      status(version: 2)
-      episodes
-      duration
-      countryOfOrigin
-      source(version: 2)
-      genres
-      averageScore
-      meanScore
-      popularity
-      favourites
-      startDate { year month day }
-      endDate { year month day }
-      season
-      seasonYear
-      studios(isMain: true) { nodes { id name } }
-      trailer { id site thumbnail }
-      siteUrl
-      nextAiringEpisode { episode airingAt }
-      externalLinks { site url type language }
-      streamingEpisodes { title url site thumbnail }
-    }
-  }`;
-
 async function animeById(id: number): Promise<Anime> {
   return fetchWithCache(`anime_${id}`, async () => {
-    const res = await fetchWithTimeout(ANILIST_GQL, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
-      body: JSON.stringify({ query: ANIME_DETAIL_QUERY, variables: { id } }),
-    });
-    if (!res.ok) throw new Error(`Could not load anime (${res.status})`);
-    const json = await res.json().catch(() => null);
-    if (json?.errors?.length) throw new Error(json.errors[0].message || 'Anime not found');
-    if (!json?.data?.Media) throw new Error('Anime not found');
-    return normalizeAnime(json.data.Media);
+    // One queued request with the website's detail fields. A 429 now reaches
+    // the screen as a retryable error instead of a cached "Anime not found".
+    const media = await directAnimeDetail(id);
+    if (!media) throw new Error('Anime not found');
+    return normalizeAnime(media);
   });
-}
-
-export interface StreamingLink {
-  platform: string;
-  url: string;
-  kind: 'direct' | 'search';
-}
-
-/** Official platform searches, used only when AniList has no direct watch URL. */
-function curatedStreamingSearches(title?: string | null): StreamingLink[] {
-  const q = (title || '').trim().slice(0, 120);
-  if (!q) return [];
-  const encoded = encodeURIComponent(q);
-  return [
-    { platform: 'Crunchyroll', url: `https://www.crunchyroll.com/search?q=${encoded}`, kind: 'search' },
-    { platform: 'JioHotstar', url: `https://www.jiohotstar.com/search?q=${encoded}`, kind: 'search' },
-    { platform: 'SonyLIV', url: `https://www.sonyliv.com/search?q=${encoded}`, kind: 'search' },
-    { platform: 'Netflix', url: `https://www.netflix.com/search?q=${encoded}`, kind: 'search' },
-  ];
-}
-
-/**
- * Direct official links from AniList, then official platform searches.
- * No website hop: AniList is the source of truth and the device talks to it
- * directly. A failed lookup degrades to curated official search links.
- */
-async function getStreamingLinks(id: number, title?: string): Promise<StreamingLink[]> {
-  try {
-    return await fetchWithCache(
-      `streaming_links_${id}`,
-      async () => {
-        try {
-          const data = await directStreamingData(id);
-          const links: StreamingLink[] = [];
-          const seen = new Set<string>();
-          const add = (raw: string | null | undefined, platform?: string | null) => {
-            const url = trustedExternalUrl(raw);
-            if (!url || seen.has(url)) return;
-            seen.add(url);
-            links.push({
-              platform: (platform || '').trim() || platformLabelForUrl(url),
-              url,
-              kind: 'direct',
-            });
-          };
-          for (const episode of data.episodes) add(episode.url, episode.site || episode.title);
-          for (const link of data.links) add(link.url, link.site);
-          if (links.length > 0) return links.slice(0, 16);
-          return curatedStreamingSearches(data.title || title);
-        } catch {
-          return curatedStreamingSearches(title);
-        }
-      },
-      6 * 60 * 60 * 1000
-    );
-  } catch {
-    return [];
-  }
 }
 
 async function listAnime(
@@ -960,12 +988,8 @@ async function listAnime(
   return fetchWithCache(key, async () => {
     // Public lists come straight from AniList. On failure the cached copy (up
     // to 7 days old) is served by fetchWithCache; no website fallback is used.
-    try {
-      const arr = await directListPath(path, params);
-      return ((arr || []) as any[]).map(normalizeAnime);
-    } catch {
-      return [];
-    }
+    const arr = await directListPath(path, params);
+    return ((arr || []) as any[]).map(normalizeAnime);
   });
 }
 
@@ -975,15 +999,11 @@ async function pagedAnime(
   cacheKey?: string
 ): Promise<MediaPage> {
   const run = async (): Promise<MediaPage> => {
-    try {
-      const page = await directPagedPath(path, params);
-      return {
-        pageInfo: page?.pageInfo || { hasNextPage: false, total: 0 },
-        media: ((page?.media || []) as any[]).map(normalizeAnime),
-      };
-    } catch {
-      return { pageInfo: { hasNextPage: false, total: 0 }, media: [] };
-    }
+    const page = await directPagedPath(path, params);
+    return {
+      pageInfo: page?.pageInfo || { hasNextPage: false, total: 0 },
+      media: ((page?.media || []) as any[]).map(normalizeAnime),
+    };
   };
   if (cacheKey) return fetchWithCache(cacheKey, run);
   return run();
@@ -1033,12 +1053,10 @@ const OFFLINE_GENRES = [
 async function suggestions(query: string): Promise<SearchSuggestion[]> {
   if (!query.trim()) return [];
   return fetchWithCache(`suggest_${query.trim().toLowerCase()}`, async () => {
-    try {
-      const direct = await directSuggestions(query.trim());
-      return Array.isArray(direct) ? direct : [];
-    } catch {
-      return [];
-    }
+    // A throttle is an error, not an empty suggestion list. Cached good data is
+    // still served by fetchWithCache when the network fails.
+    const direct = await directSuggestions(query.trim());
+    return Array.isArray(direct) ? direct : [];
   });
 }
 
@@ -1058,46 +1076,30 @@ async function getGenres(): Promise<string[]> {
 async function getCharacters(mediaId: number, page = 1): Promise<CharactersResponse> {
   const key = `chars_${mediaId}_${page}`;
   return fetchWithCache(key, async () => {
-    try {
-      const data = await directCharacters(mediaId, page);
-      return {
-        id: data?.id ?? mediaId,
-        title: data?.title,
-        coverImage: data?.coverImage,
-        pageInfo: data?.pageInfo || { hasNextPage: false, total: 0 },
-        edges: (data?.edges || []) as CharacterEdge[],
-      };
-    } catch {
-      return {
-        id: mediaId,
-        pageInfo: { hasNextPage: false, total: 0 },
-        edges: [],
-      } as CharactersResponse;
-    }
+    const data = await directCharacters(mediaId, page);
+    return {
+      id: data?.id ?? mediaId,
+      title: data?.title,
+      coverImage: data?.coverImage,
+      pageInfo: data?.pageInfo || { hasNextPage: false, total: 0 },
+      edges: (data?.edges || []) as CharacterEdge[],
+    };
   });
 }
 
 async function recommendations(genre: string, perPage = 18): Promise<Anime[]> {
   if (!genre) return [];
   return fetchWithCache(`recs_${genre}_${perPage}`, async () => {
-    try {
-      const arr = (await directListPath('/anilist/recommendations', { genre, perPage })) || [];
-      return arr.map(normalizeAnime);
-    } catch {
-      return [];
-    }
+    const arr = (await directListPath('/anilist/recommendations', { genre, perPage })) || [];
+    return arr.map(normalizeAnime);
   });
 }
 
 async function batchMedia(ids: number[]): Promise<Anime[]> {
   const unique = [...new Set(ids.filter((id) => Number.isFinite(id)))].slice(0, 50);
   if (unique.length === 0) return [];
-  try {
-    const direct = await directBatch(unique);
-    return Array.isArray(direct) ? direct.map(normalizeAnime) : [];
-  } catch {
-    return [];
-  }
+  const direct = await directBatch(unique);
+  return Array.isArray(direct) ? direct.map(normalizeAnime) : [];
 }
 
 export interface FillerLookupInput {
@@ -1252,10 +1254,14 @@ async function directDubStatus(malId: number): Promise<DubStatus> {
           .filter(Boolean)
       : [];
 
-  const hasEnglish = englishDubIds.has(malId);
-  const hasHindi = !!(match?.has_hindi || comingSoon.includes('Hindi'));
-  const hasTamil = !!(match?.has_tamil || comingSoon.includes('Tamil'));
-  const hasTelugu = !!(match?.has_telugu || comingSoon.includes('Telugu'));
+  // Coming soon means announced, never available. This guard keeps a latent
+  // lookup path from reintroducing the wrong chips after the server fix.
+  const isPending = (language: string) =>
+    comingSoon.some((item) => item.toLowerCase() === language.toLowerCase());
+  const hasEnglish = englishDubIds.has(malId) && !isPending('English');
+  const hasHindi = !!(match?.has_hindi === true && !isPending('Hindi'));
+  const hasTamil = !!(match?.has_tamil === true && !isPending('Tamil'));
+  const hasTelugu = !!(match?.has_telugu === true && !isPending('Telugu'));
 
   return {
     malId,
@@ -1273,8 +1279,42 @@ async function getDubStatus(malId: number): Promise<DubStatus> {
     // Public dub datasets are queried directly. No website hop: a failed lookup
     // shows no badge (and reuses the offline cache) instead of calling zyverse.
     () => directDubStatus(malId),
-    24 * 60 * 60 * 1000
+    2 * 60 * 60 * 1000,
+    false
   );
+}
+
+/**
+ * Website-parity dub languages. The existing public endpoint already checks
+ * AniList id, MAL id and up to three real titles, and keeps "coming soon"
+ * languages separate from verified availability. No subtitle status is invented.
+ */
+async function getAnimeDubStatus(input: {
+  malId?: number | null;
+  anilistId?: number | null;
+  titles?: string[];
+}): Promise<AnimeDubStatusResponse> {
+  const malId = Number(input.malId);
+  if (!Number.isFinite(malId) || malId <= 0) throw new Error('Dub status needs a MAL id');
+  const anilistId = Number(input.anilistId);
+  const titles = (input.titles || []).filter(Boolean).slice(0, 3).join('|');
+  // Versioned key + titles: an old cached answer must never replay a language
+  // that the upstream check now marks as only announced/in production.
+  const key = `anime_dub_status_v2_${malId}_${
+    Number.isFinite(anilistId) && anilistId > 0 ? anilistId : 0
+  }_${titles}`;
+  return fetchWithCache(key, async () => {
+    const data = await requestJson<AnimeDubStatusResponse>(
+      buildUrl('/anime-dub-status', {
+        malId,
+        anilistId: Number.isFinite(anilistId) && anilistId > 0 ? anilistId : undefined,
+        titles: titles || undefined,
+      })
+    );
+    if (!data?.success) throw new Error(data?.error || 'Could not check dub languages');
+    return data;
+    // Short TTL and no stale fallback: availability corrects upstream quickly.
+  }, 10 * 60 * 1000, false);
 }
 
 async function getDubSchedule(language: DubScheduleLanguage): Promise<DubScheduleResponse> {
@@ -1282,6 +1322,12 @@ async function getDubSchedule(language: DubScheduleLanguage): Promise<DubSchedul
     requestJson<any>(`${WEB_API}/dub-schedule?language=${language}`)
   );
   if (!data?.success) throw new Error(data?.error || 'Could not load dub schedule');
+  const [currentSeason, available, comingSoon, recent] = await Promise.all([
+    hydratePosterField((data.data?.currentSeason || []) as any[], 'image'),
+    hydratePosterField((data.data?.available || []) as any[], 'image'),
+    hydratePosterField((data.data?.comingSoon || []) as any[], 'image'),
+    hydratePosterField((data.data?.recent || []) as any[], 'image'),
+  ]);
   return {
     success: true,
     source: data.source,
@@ -1297,10 +1343,10 @@ async function getDubSchedule(language: DubScheduleLanguage): Promise<DubSchedul
       recent: 0,
     },
     data: {
-      currentSeason: data.data?.currentSeason || [],
-      available: data.data?.available || [],
-      comingSoon: data.data?.comingSoon || [],
-      recent: data.data?.recent || [],
+      currentSeason,
+      available,
+      comingSoon,
+      recent,
     },
   };
 }
@@ -1453,20 +1499,18 @@ async function getSchedule(): Promise<ScheduleItem[]> {
 
 async function search(
   query: string,
-  type: 'all' | 'anime' | 'manga'
+  type: 'all' | 'anime' | 'manga',
+  options: { format?: string } = {}
 ): Promise<Anime[]> {
   if (!query.trim()) return [];
   if (type === 'manga') {
     const page = await browse({ search: query.trim(), type: 'MANGA', perPage: 30 });
     return page.media;
   }
-  let results: any[] = [];
-  try {
-    results = await directSearch(query.trim());
-  } catch {
-    results = [];
-  }
-  if (type === 'anime') results = results.filter((r) => r.type === 'ANIME');
+  // Propagate 429/network errors so lookup callers can retry instead of
+  // caching an empty result as "this anime does not exist".
+  const direct: any[] = await directSearch(query.trim(), { format: options.format });
+  const results = type === 'anime' ? direct.filter((r) => r.type === 'ANIME') : direct;
   return results.map(normalizeAnime);
 }
 
@@ -1544,6 +1588,30 @@ async function rateAnime(mediaId: number, score: number, type = 'ANIME'): Promis
   });
 }
 
+/** Anime "like" state uses the website's real anime-follow records. */
+async function getAnimeFollowIds(): Promise<number[]> {
+  const data = await authedGet<{ follows?: number[] }>('/anime-follow');
+  return Array.isArray(data?.follows) ? data.follows : [];
+}
+
+async function setAnimeFollow(mediaId: number, following: boolean): Promise<boolean> {
+  const data = await authedPost<{ following?: boolean }>(
+    '/anime-follow',
+    { mediaId },
+    following ? 'POST' : 'DELETE'
+  );
+  return data?.following === true;
+}
+
+/** Verified Indian dub artists. No invented cast — an empty list stays empty. */
+async function getIndianDubCast(mediaId: number): Promise<IndianDubRole[]> {
+  const data = await fetchWithCache<{ roles?: IndianDubRole[] }>(
+    `dub_cast_${mediaId}`,
+    () => requestJson<{ roles?: IndianDubRole[] }>(`${WEB_API}/anime/${mediaId}/dub-cast`)
+  );
+  return Array.isArray(data?.roles) ? data.roles : [];
+}
+
 async function getProfile(): Promise<ProfileResponse> {
   // A brief cache keeps the profile screen usable when the edge returns a
   // transient 429/5xx. `getCurrentUser()` still performs the live session
@@ -1602,9 +1670,8 @@ async function deleteAccount(): Promise<void> {
 }
 
 /**
- * Uploads a local image (picked from the gallery) to the website and returns
- * the public URL. Used by the profile editor so people can actually choose a
- * picture instead of pasting a URL.
+ * Uploads a local image (picked from the gallery) to durable website storage
+ * and returns its public URL. Used by the profile editor and Stories.
  */
 async function uploadImage(file: {
   uri: string;
@@ -1626,6 +1693,9 @@ async function uploadImage(file: {
 
   if (!res.ok) {
     const body = await res.json().catch(() => null);
+    if (res.status === 413) throw new Error('Image is too large. Pick one under 4 MB.');
+    if (res.status === 401 || res.status === 403) throw new Error('Please sign in again to upload.');
+    if (res.status === 503) throw new Error('Image storage is unavailable right now. Try again soon.');
     throw new Error(
       (body && (body.error || body.message)) || `Upload failed (${res.status})`
     );
@@ -2767,10 +2837,15 @@ export const api = {
   recommendations,
   batch: batchMedia,
 
-  anime: { get: animeById, list: listAnime },
-  streaming: { links: getStreamingLinks },
+  anime: {
+    get: animeById,
+    list: listAnime,
+    dubCast: getIndianDubCast,
+    followIds: getAnimeFollowIds,
+    setFollow: setAnimeFollow,
+  },
   filler: { get: getFiller },
-  dubStatus: { get: getDubStatus },
+  dubStatus: { get: getDubStatus, check: getAnimeDubStatus },
   dubSchedule: { get: getDubSchedule },
   dub: {
     catalog: getDubCatalog,
@@ -2786,6 +2861,7 @@ export const api = {
   auth: {
     login,
     register,
+    resendVerification,
     logout,
     current: getCurrentUser,
     isLoggedIn,

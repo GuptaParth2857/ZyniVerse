@@ -1,9 +1,11 @@
 /**
  * Reusable animation wrapper components for ZyniVerse.
  * Use these throughout the app for consistent, polished animations.
+ * Every wrapper resolves immediately when the OS "reduce motion" flag is on.
  */
 import React, { useRef, useEffect, ReactNode } from 'react';
 import { Animated, ViewStyle } from 'react-native';
+import { useReducedMotion } from '../hooks/useReducedMotion';
 
 interface AnimProps {
   children: ReactNode;
@@ -15,8 +17,14 @@ interface AnimProps {
 export function FadeSlideIn({ children, delay = 0, style }: AnimProps) {
   const opacity = useRef(new Animated.Value(0)).current;
   const translateY = useRef(new Animated.Value(24)).current;
+  const reducedMotion = useReducedMotion();
 
   useEffect(() => {
+    if (reducedMotion) {
+      opacity.setValue(1);
+      translateY.setValue(0);
+      return;
+    }
     Animated.sequence([
       Animated.delay(delay),
       Animated.parallel([
@@ -24,7 +32,7 @@ export function FadeSlideIn({ children, delay = 0, style }: AnimProps) {
         Animated.spring(translateY, { toValue: 0, useNativeDriver: true, tension: 60, friction: 10 }),
       ]),
     ]).start();
-  }, []);
+  }, [delay, opacity, reducedMotion, translateY]);
 
   return (
     <Animated.View style={[{ opacity, transform: [{ translateY }] }, style]}>
@@ -37,8 +45,14 @@ export function FadeSlideIn({ children, delay = 0, style }: AnimProps) {
 export function ScaleIn({ children, delay = 0, style }: AnimProps) {
   const scale = useRef(new Animated.Value(0.7)).current;
   const opacity = useRef(new Animated.Value(0)).current;
+  const reducedMotion = useReducedMotion();
 
   useEffect(() => {
+    if (reducedMotion) {
+      scale.setValue(1);
+      opacity.setValue(1);
+      return;
+    }
     Animated.sequence([
       Animated.delay(delay),
       Animated.parallel([
@@ -46,7 +60,7 @@ export function ScaleIn({ children, delay = 0, style }: AnimProps) {
         Animated.timing(opacity, { toValue: 1, duration: 300, useNativeDriver: true }),
       ]),
     ]).start();
-  }, []);
+  }, [delay, opacity, reducedMotion, scale]);
 
   return (
     <Animated.View style={[{ opacity, transform: [{ scale }] }, style]}>
@@ -58,15 +72,22 @@ export function ScaleIn({ children, delay = 0, style }: AnimProps) {
 /** Pulses repeatedly — good for badges / notifications */
 export function PulseBadge({ children, style }: AnimProps) {
   const scale = useRef(new Animated.Value(1)).current;
+  const reducedMotion = useReducedMotion();
 
   useEffect(() => {
-    Animated.loop(
+    if (reducedMotion) {
+      scale.setValue(1);
+      return;
+    }
+    const loop = Animated.loop(
       Animated.sequence([
         Animated.timing(scale, { toValue: 1.12, duration: 700, useNativeDriver: true }),
         Animated.timing(scale, { toValue: 1, duration: 700, useNativeDriver: true }),
       ])
-    ).start();
-  }, []);
+    );
+    loop.start();
+    return () => loop.stop();
+  }, [reducedMotion, scale]);
 
   return (
     <Animated.View style={[{ transform: [{ scale }] }, style]}>
@@ -79,8 +100,14 @@ export function PulseBadge({ children, style }: AnimProps) {
 export function SlideInLeft({ children, delay = 0, style }: AnimProps) {
   const opacity = useRef(new Animated.Value(0)).current;
   const translateX = useRef(new Animated.Value(-40)).current;
+  const reducedMotion = useReducedMotion();
 
   useEffect(() => {
+    if (reducedMotion) {
+      opacity.setValue(1);
+      translateX.setValue(0);
+      return;
+    }
     Animated.sequence([
       Animated.delay(delay),
       Animated.parallel([
@@ -88,7 +115,7 @@ export function SlideInLeft({ children, delay = 0, style }: AnimProps) {
         Animated.spring(translateX, { toValue: 0, useNativeDriver: true, tension: 60, friction: 10 }),
       ]),
     ]).start();
-  }, []);
+  }, [delay, opacity, reducedMotion, translateX]);
 
   return (
     <Animated.View style={[{ opacity, transform: [{ translateX }] }, style]}>
@@ -96,4 +123,3 @@ export function SlideInLeft({ children, delay = 0, style }: AnimProps) {
     </Animated.View>
   );
 }
-

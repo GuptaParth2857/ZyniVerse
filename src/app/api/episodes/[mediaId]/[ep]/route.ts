@@ -1,5 +1,5 @@
 import { prisma } from "@/lib/prisma";
-import { withPublicCache } from "@/lib/api-cache";
+import { withPrivateCache } from "@/lib/api-cache";
 import { NextResponse } from "next/server";
 import { resolveUserId } from "@/lib/resolve-user";
 
@@ -79,5 +79,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ med
 
 export async function GET(...args: Parameters<typeof GET_inner>) {
   const res = await GET_inner(...args);
-  return withPublicCache(res);
+  // This response includes `mine`, so one visitor's reaction must never be
+  // served from the shared CDN cache to another visitor.
+  return withPrivateCache(res);
 }

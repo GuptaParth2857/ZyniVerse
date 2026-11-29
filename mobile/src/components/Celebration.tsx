@@ -1,5 +1,6 @@
 import React, { useEffect, useRef } from 'react';
 import { Animated, Dimensions, Easing, StyleSheet, View } from 'react-native';
+import { useReducedMotion } from '../hooks/useReducedMotion';
 
 const { width } = Dimensions.get('window');
 
@@ -21,6 +22,7 @@ function Particle({
   count: number;
 }) {
   const progress = useRef(new Animated.Value(0)).current;
+  const reducedMotion = useReducedMotion();
   const startX = width / 2 + (Math.random() - 0.5) * 80;
   const drift = (Math.random() - 0.5) * width * 0.9;
   const color = COLORS[index % COLORS.length];
@@ -29,6 +31,7 @@ function Particle({
 
   useEffect(() => {
     progress.setValue(0);
+    if (reducedMotion) return;
     Animated.timing(progress, {
       toValue: 1,
       duration: 900 + Math.random() * 600,
@@ -36,7 +39,7 @@ function Particle({
       useNativeDriver: true,
       delay: (index % count) * 12,
     }).start();
-  }, [trigger]);
+  }, [count, index, progress, reducedMotion, trigger]);
 
   const translateY = progress.interpolate({
     inputRange: [0, 1],

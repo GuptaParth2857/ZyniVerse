@@ -30,7 +30,29 @@ export class ApiError extends Error {
 
 /** Shared with HumanVerificationGate so localStorage matches the httpOnly cookie. */
 export const HUMAN_VERIFICATION_KEY = "zyni_human_ok";
+export const HUMAN_VERIFICATION_TTL_MS = 24 * 60 * 60 * 1000;
 export const HUMAN_VERIFICATION_EVENT = "zyni:human-verification-required";
+/** Fired after a successful check so in-flight widgets can retry their API. */
+export const HUMAN_VERIFIED_EVENT = "zyni:human-verified";
+
+/**
+ * Incremented on every successful check. A 403 from a request that started in
+ * an older epoch is a stale response: it must not undo the fresh cookie/flag
+ * or bring the gate back after the user has already verified.
+ */
+let verificationEpoch = 0;
+
+/** Complete a successful check: persist the local flag and wake client widgets. */
+export function markHumanVerified(): void {
+  verificationEpoch += 1;
+  if (typeof window === "undefined") return;
+  try {
+    window.localStorage.setItem(HUMAN_VERIFICATION_KEY, String(Date.now()));
+  } catch {
+    // The httpOnly cookie is authoritative; storage may be disabled.
+  }
+  window.dispatchEvent(new Event(HUMAN_VERIFIED_EVENT));
+}
 
 function isHumanVerificationRequired(body: unknown, status: number): boolean {
   if (status !== 403) return false;
@@ -39,7 +61,8 @@ function isHumanVerificationRequired(body: unknown, status: number): boolean {
   return typeof detail === "string" && detail.includes("Human verification required");
 }
 
-function markHumanVerificationRequired(): void {
+function markHumanVerificationRequired(requestEpoch: number): void {
+  if (requestEpoch !== verificationEpoch) return;
   if (typeof window === "undefined") return;
   try {
     window.localStorage.removeItem(HUMAN_VERIFICATION_KEY);
@@ -67,6 +90,7 @@ function errorMessageFrom(body: unknown, status: number): string {
  * Never throws on a malformed body — a 2xx with unparseable JSON yields null.
  */
 export async function fetchJson<T = unknown>(url: string, init?: RequestInit): Promise<T> {
+  const requestEpoch = verificationEpoch;
   const res = await fetch(url, init);
 
   let body: unknown = null;
@@ -80,7 +104,8 @@ export async function fetchJson<T = unknown>(url: string, init?: RequestInit): P
     // The gate's localStorage flag can outlive the signed httpOnly cookie (or
     // be set by a different server instance). Drop the stale flag and let the
     // gate re-open instead of leaving every widget in a silent error state.
-    if (isHumanVerificationRequired(body, res.status)) markHumanVerificationRequired();
+    // Requests that began before verification succeeded are ignored above.
+    if (isHumanVerificationRequired(body, res.status)) markHumanVerificationRequired(requestEpoch);
     throw new ApiError(errorMessageFrom(body, res.status), res.status);
   }
 

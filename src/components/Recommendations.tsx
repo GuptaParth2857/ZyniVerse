@@ -4,6 +4,7 @@ import { useEffect, useRef, useState, type CSSProperties } from "react";
 import Link from "next/link";
 import Image from "next/image";
 import { fetchJson } from "@/lib/safe-json";
+import { useVerifiedRetry } from "@/lib/useVerifiedRetry";
 import styles from "./Recommendations.module.css";
 
 export interface Recommendation {
@@ -44,6 +45,7 @@ export default function Recommendations({
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [retryKey, setRetryKey] = useState(0);
+  const verifiedAt = useVerifiedRetry();
 
   const genresKey = genres?.join(",") ?? "";
   const excludeKey = exclude?.join(",") ?? "";
@@ -75,7 +77,7 @@ export default function Recommendations({
       });
 
     return () => { cancelled = true; };
-  }, [type, anilistId, genresKey, excludeKey, retryKey]);
+  }, [type, anilistId, genresKey, excludeKey, retryKey, verifiedAt]);
 
   const retry = () => setRetryKey((k) => k + 1);
 

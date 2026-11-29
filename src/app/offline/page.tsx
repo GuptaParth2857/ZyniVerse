@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import Image from "next/image";
 import Link from "next/link";
 
 export const metadata: Metadata = {
@@ -20,14 +21,18 @@ export const metadata: Metadata = {
 export default function OfflinePage() {
   return (
     <main className="mx-auto flex min-h-[70vh] max-w-lg flex-col justify-center px-4 py-12 text-center">
-      <p
-        className="mb-2 text-5xl"
-        role="img"
-        aria-label="No connection"
-        style={{ filter: "grayscale(1)", opacity: 0.5 }}
-      >
-        📡
-      </p>
+      {/* Unoptimized so this hits the exact URL the service worker precaches. */}
+      <div className="mb-4 flex justify-center">
+        <Image
+          src="/zyniverse-logo-3d.png"
+          alt="ZyniVerse"
+          width={96}
+          height={96}
+          priority
+          unoptimized
+          className="h-24 w-24 object-contain"
+        />
+      </div>
 
       <h1
         className="mb-3 text-2xl font-bold tracking-tight"

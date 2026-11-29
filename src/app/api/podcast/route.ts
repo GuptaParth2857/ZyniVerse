@@ -4,7 +4,7 @@ import { PODCAST_EPISODES } from "@/lib/podcast-data";
 import { getYouTubePodcasts } from "@/lib/youtube";
 import { logError } from "@/lib/logger";
 
-export const revalidate = 86400;
+export const revalidate = 604800; // 7 days - capped to stay inside the ISR write budget
 
 async function GET_inner() {
   try {

@@ -20,6 +20,6 @@ export async function GET(req: Request) {
   const fetcher = fetchers[tab] || getLightNovelTrending;
   const data = await fetcher(perPage, page, genre);
   return Response.json(data, {
-    headers: { "Cache-Control": "public, s-maxage=300, stale-while-revalidate=600" },
+    headers: { "Cache-Control": "public, s-maxage=604800, stale-while-revalidate=2592000" },
   });
 }

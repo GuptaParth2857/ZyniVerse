@@ -13,6 +13,7 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useNavigation } from '@react-navigation/native';
 import { useTheme } from '../hooks/useTheme';
+import { useReducedMotion } from '../hooks/useReducedMotion';
 import { api, getCurrentUser } from '../services/api';
 import { PollItem } from '../types';
 import ScreenHeader from '../components/ScreenHeader';
@@ -24,14 +25,19 @@ import { timeAgo } from '../utils/helpers';
 
 function Bar({ pct, color, track }: { pct: number; color: string; track: string }) {
   const width = useRef(new Animated.Value(0)).current;
+  const reducedMotion = useReducedMotion();
 
   useEffect(() => {
+    if (reducedMotion) {
+      width.setValue(pct);
+      return;
+    }
     Animated.timing(width, {
       toValue: pct,
       duration: 650,
       useNativeDriver: false,
     }).start();
-  }, [pct, width]);
+  }, [pct, reducedMotion, width]);
 
   return (
     <View style={[styles.barTrack, { backgroundColor: track }]}>

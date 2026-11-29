@@ -28,12 +28,11 @@ import {
 } from '../components/social/SocialBits';
 import { useSocialAuth } from '../hooks/useSocialAuth';
 import { useTheme } from '../hooks/useTheme';
+import { useReducedMotion } from '../hooks/useReducedMotion';
 import { api, mediaImageUrl } from '../services/api';
 import { ChannelSummary, StoryItem } from '../types/social';
 import { spacing, fontSize, borderRadius } from '../theme';
 import { formatCount, timeAgo } from '../utils/helpers';
-import { Linking } from 'react-native';
-import { openTrustedExternalUrl } from '../utils/safeLinks';
 
 const STORY_MS = 5000;
 type MediaType = 'image' | 'video';
@@ -48,6 +47,7 @@ type StoryGroup = {
 export default function StoriesScreen() {
   const insets = useSafeAreaInsets();
   const { colors } = useTheme();
+  const reducedMotion = useReducedMotion();
   const { checking, signedIn } = useSocialAuth();
 
   const [stories, setStories] = useState<StoryItem[]>([]);
@@ -184,6 +184,15 @@ export default function StoriesScreen() {
     }
     markViewed(story);
     progress.setValue(0);
+
+    // Reduce-motion users still get the same story timing, but the bar jumps
+    // to full instantly instead of sweeping across the screen.
+    if (reducedMotion) {
+      progress.setValue(1);
+      const timer = setTimeout(advance, STORY_MS);
+      return () => clearTimeout(timer);
+    }
+
     const animation = Animated.timing(progress, {
       toValue: 1,
       duration: STORY_MS,
@@ -194,7 +203,7 @@ export default function StoriesScreen() {
       if (finished) advance();
     });
     return () => animation.stop();
-  }, [viewerIndex, stories, markViewed, advance, progress]);
+  }, [advance, markViewed, progress, reducedMotion, stories, viewerIndex]);
 
   const pickStoryMedia = async () => {
     if (uploadingMedia) return;
@@ -211,6 +220,10 @@ export default function StoriesScreen() {
       });
       if (result.canceled || !result.assets?.length) return;
       const asset = result.assets[0];
+      if (asset.fileSize && asset.fileSize > 4 * 1024 * 1024) {
+        setFormError('Image is too large. Pick one under 4 MB.');
+        return;
+      }
       setUploadingMedia(true);
       const uploaded = await api.profile.uploadImage({
         uri: asset.uri,
@@ -478,18 +491,6 @@ export default function StoriesScreen() {
               <View style={styles.viewerVideoFallback}>
                 <Text style={styles.viewerVideoEmoji}>🎬</Text>
                 <Text style={styles.viewerVideoTitle}>Video story</Text>
-                <TouchableOpacity
-                  style={[styles.viewerLink, { borderColor: colors.primary }]}
-                  onPress={async () => {
-                    const opened = await openTrustedExternalUrl(activeStory.mediaUrl);
-                    if (opened) return;
-                    if (/^https?:\/\//i.test(activeStory.mediaUrl)) {
-                      Linking.openURL(activeStory.mediaUrl).catch(() => {});
-                    }
-                  }}
-                >
-                  <Text style={[styles.viewerLinkText, { color: colors.primary }]}>Open video</Text>
-                </TouchableOpacity>
               </View>
             )}
 
@@ -582,8 +583,6 @@ const styles = StyleSheet.create({
   viewerVideoFallback: { ...StyleSheet.absoluteFillObject, alignItems: 'center', justifyContent: 'center', gap: 10 },
   viewerVideoEmoji: { fontSize: 54 },
   viewerVideoTitle: { color: '#fff', fontSize: fontSize.md, fontWeight: '800' },
-  viewerLink: { borderWidth: 1, borderRadius: borderRadius.full, paddingHorizontal: 16, paddingVertical: 8 },
-  viewerLinkText: { fontSize: fontSize.sm, fontWeight: '800' },
   tapRow: { position: 'absolute', top: 0, bottom: 0, left: 0, right: 0, flexDirection: 'row', zIndex: 1 },
   tapHalf: { flex: 1 },
   viewerTop: { position: 'absolute', top: 0, left: 0, right: 0, paddingTop: 44, paddingHorizontal: spacing.md, zIndex: 3 },

@@ -5,7 +5,7 @@ import { getActiveChallenges, getPastChallenges } from "@/lib/challenges";
 import Link from "next/link";
 import ChallengeCard from "@/components/ChallengeCard";
 
-const BASE_URL = process.env.NEXT_PUBLIC_BASE_URL || "https://zyverse.in";
+const BASE_URL = process.env.NEXT_PUBLIC_SOCIAL_BASE_URL || "https://zyverse.in";
 
 export const metadata = {
   title: "Anime Challenges — Watch & Reading Goals",

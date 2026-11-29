@@ -12,9 +12,9 @@ import { WATCH_GUIDE_IDS } from "@/lib/data/watch-guide-ids";
 import AnimeUnavailableCard from "@/components/AnimeUnavailableCard";
 import { PageTransition } from "@/components/PageTransition";
 
-export const revalidate = 86400;
+export const revalidate = 604800; // 7 days - capped to stay inside the ISR write budget
 
-const BASE_URL = process.env.NEXT_PUBLIC_BASE_URL || "https://zyverse.in";
+const BASE_URL = process.env.NEXT_PUBLIC_SOCIAL_BASE_URL || "https://zyverse.in";
 const FEATURED_GUIDE_COUNT = 60;
 const FEATURED_IDS = WATCH_GUIDE_IDS.slice(0, FEATURED_GUIDE_COUNT).map((entry) => entry.id);
 const GUIDE_YEARS = new Map(WATCH_GUIDE_IDS.map((entry) => [entry.id, entry.year]));
@@ -42,7 +42,7 @@ const getCachedWatchGuides = unstable_cache(
     return batches.flat();
   },
   ["watch-guide-index-v1"],
-  { revalidate: 86400, tags: ["anilist-catalog"] },
+  { revalidate: 604800 /* 7d data cache - capped to stay inside the ISR write budget */, tags: ["anilist-catalog"] },
 );
 
 export default async function WatchIndexPage() {

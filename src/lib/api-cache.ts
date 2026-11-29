@@ -18,10 +18,16 @@
  *   - Never cache a stateful response (a game round, a live position, a
  *     random draw) — those change per call by design.
  */
-export const PUBLIC_API_S_MAXAGE = 300;
-export const PUBLIC_API_STALE_SECONDS = 600;
+// Every public /api GET is a billed function invocation when the CDN misses.
+// Keep one shared weekly TTL so repeat reads stay at the edge. This is the
+// highest-impact single knob for Function Invocations + Fast Origin Transfer.
+export const PUBLIC_API_S_MAXAGE = 604800;
+export const PUBLIC_API_STALE_SECONDS = 2592000;
 
 export const PUBLIC_API_CACHE_CONTROL = `public, s-maxage=${PUBLIC_API_S_MAXAGE}, stale-while-revalidate=${PUBLIC_API_STALE_SECONDS}`;
+
+/** Daily puzzles rotate at UTC midnight; a 5-minute edge TTL bounds staleness. */
+export const DAILY_PUBLIC_CACHE_CONTROL = "public, s-maxage=300, stale-while-revalidate=60";
 
 /**
  * Marks a response as publicly cacheable by the CDN.
@@ -37,6 +43,22 @@ export function withPublicCache(res: Response): Response {
   if (res.status >= 400) return res;
   try {
     res.headers.set("Cache-Control", PUBLIC_API_CACHE_CONTROL);
+  } catch {
+    // Immutable headers — the route already decides its own caching.
+  }
+  return res;
+}
+
+/**
+ * Short shared TTL for responses that change once a day. The default weekly
+ * TTL would serve yesterday's puzzle for a week after UTC midnight; 5 minutes
+ * keeps the daily rotation honest while still collapsing repeat hits at the
+ * edge.
+ */
+export function withDailyPublicCache(res: Response): Response {
+  if (res.status >= 400) return res;
+  try {
+    res.headers.set("Cache-Control", DAILY_PUBLIC_CACHE_CONTROL);
   } catch {
     // Immutable headers — the route already decides its own caching.
   }

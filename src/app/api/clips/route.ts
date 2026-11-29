@@ -57,7 +57,7 @@ export async function GET(req: NextRequest) {
       page,
       hasNextPage: page * perPage < total,
     },
-    { headers: { "Cache-Control": "public, s-maxage=300, stale-while-revalidate=600" } }
+    { headers: { "Cache-Control": "public, s-maxage=604800, stale-while-revalidate=2592000" } }
   );
 }
 

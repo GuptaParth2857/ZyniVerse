@@ -99,7 +99,7 @@ async function publishUpload(
   const { error } = await supabase.storage.from(BUCKET).upload(destination, upload.blob, {
     contentType,
     upsert: false,
-    cacheControl: "31536000",
+    cacheControl: "max-age=31536000, immutable",
   });
   if (error) throw error;
   return supabase.storage.from(BUCKET).getPublicUrl(destination).data.publicUrl;

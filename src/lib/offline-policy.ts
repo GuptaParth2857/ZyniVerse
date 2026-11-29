@@ -27,6 +27,8 @@ export type Strategy =
   | "network-first"
   /** Cache, fall back to network. Correct for content-hashed build assets. */
   | "cache-first"
+  /** Serve a recent cached copy instantly, refresh in the background. */
+  | "stale-while-revalidate"
   /** Do not intercept. The browser handles it and nothing is stored. */
   | "passthrough";
 
@@ -47,11 +49,20 @@ export const IMAGES = "images";
 /**
  * The only same-origin API prefixes whose responses may be stored.
  *
- * Both are content-addressed public catalogue lookups. Everything else under
- * `/api/` is per-user (watchlist, notifications, messages, drafts, admin) or
- * write-shaped, and is deliberately excluded rather than excluded-by-omission.
+ * Both are content-addressed public catalogue lookups. Their responses are
+ * reused for `API_REVALIDATE_MS` with no network call, then refreshed in the
+ * background. Everything else under `/api/` is per-user (watchlist,
+ * notifications, messages, drafts, admin) or write-shaped, and is deliberately
+ * excluded rather than excluded-by-omission.
  */
 export const PUBLIC_API_PREFIXES = ["/api/anilist/", "/api/search/"] as const;
+
+/**
+ * Immutable image proxies. Caching these client-side is what turns one
+ * Supabase/R2 read into zero repeat reads for the same image, without putting
+ * private user APIs into the Cache Storage API.
+ */
+export const IMAGE_PROXY_PATHS = ["/api/img", "/api/avatar"] as const;
 
 /** Third-party hosts worth keeping offline. */
 export const CACHEABLE_IMAGE_HOSTS = [
@@ -74,12 +85,30 @@ export const CACHEABLE_HOSTS = ["graphql.anilist.co"] as const;
 export const MAX_ENTRIES: Record<CacheName, number> = {
   pages: 40,
   assets: 200,
-  api: 120,
+  // Public API responses now reuse cached copies instead of hitting the CDN on
+  // every repeat view, so the bucket needs room for more catalogue keys.
+  api: 200,
   images: 300,
 };
 
 /** How long a navigation may sit in the pages cache before activate evicts it. */
 export const PAGE_MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000;
+
+/**
+ * How long a cached page / RSC prefetch is reused before the worker refreshes
+ * it. Repeat visits inside this window make zero CDN requests, which is what
+ * keeps CDN Requests under the free-tier cap. Stale content still refreshes in
+ * the background, so freshness is delayed rather than removed.
+ */
+export const NAV_REVALIDATE_MS = 60 * 60 * 1000;
+
+/**
+ * Public catalogue APIs are CDN-cached for days, so reusing the browser copy
+ * for five minutes cannot make them meaningfully staler than the edge already
+ * is. Repeat fetches inside this window make zero CDN requests, which protects
+ * the Hobby 1M CDN-request allowance and the Supabase egress quota together.
+ */
+export const API_REVALIDATE_MS = 5 * 60 * 1000;
 
 const STATIC_PREFIXES = [
   "/_next/static/",
@@ -89,7 +118,7 @@ const STATIC_PREFIXES = [
   "/fonts/",
 ];
 
-const EXACT_STATIC = ["/manifest.json", "/offline", "/logo.png", "/favicon.ico"];
+const EXACT_STATIC = ["/manifest.json", "/offline", "/logo.png", "/zyniverse-logo-3d.png", "/favicon.ico"];
 
 export interface DecideInput {
   url: URL;
@@ -133,10 +162,14 @@ export function decide(input: DecideInput): Decision {
     return { strategy: "passthrough", cache: null, reason: `third party ${url.hostname}` };
   }
 
+  if ((IMAGE_PROXY_PATHS as readonly string[]).includes(url.pathname)) {
+    return { strategy: "cache-first", cache: IMAGES, reason: "image proxy" };
+  }
+
   if (url.pathname.startsWith("/api/")) {
     const ok = PUBLIC_API_PREFIXES.some((p) => url.pathname.startsWith(p));
     return ok
-      ? { strategy: "network-first", cache: API, reason: "public api" }
+      ? { strategy: "stale-while-revalidate", cache: API, reason: "public api" }
       : { strategy: "passthrough", cache: null, reason: "private api - never cached" };
   }
 

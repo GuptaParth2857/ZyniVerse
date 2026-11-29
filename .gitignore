@@ -19,3 +19,6 @@ prisma/dev.db
 
 # Local Netlify folder
 .netlify
+
+# Local DB merge backups can contain user activity; never commit by default.
+/backups/

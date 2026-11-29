@@ -56,6 +56,19 @@ type Memo = {
 
 type PosterEntry = { mal_id: number; image: string };
 type TitleEntry = { title: string; posterUrl: string | null };
+type AniListCover = {
+  coverImage?: { extraLarge?: string | null; large?: string | null } | null;
+};
+type AniListTitleMedia = AniListCover & {
+  id?: number;
+  idMal?: number;
+  title?: {
+    english?: string | null;
+    romaji?: string | null;
+    native?: string | null;
+    userPreferred?: string | null;
+  };
+};
 
 let memo: Memo | null = null;
 let inFlight: Promise<CoverMap> | null = null;
@@ -115,7 +128,7 @@ async function fetchBatch(ids: number[]): Promise<CoverMap> {
       headers: { "Content-Type": "application/json", Accept: "application/json" },
       body: JSON.stringify({ query: COVER_QUERY, variables: { ids } }),
       signal: AbortSignal.timeout(8000),
-      next: { revalidate: 86400 },
+      next: { revalidate: 604800 /* 7d data cache - capped to stay inside the ISR write budget */ },
     });
     if (!res.ok) return out;
     const json = (await res.json()) as {
@@ -160,7 +173,7 @@ export function dubTitleKey(value: string): string {
   return cleanDubTitle(value).toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
 }
 
-function coverOf(media: any): string | null {
+function coverOf(media: AniListCover | null | undefined): string | null {
   return media?.coverImage?.extraLarge || media?.coverImage?.large || null;
 }
 
@@ -175,10 +188,10 @@ async function fetchTitleCover(search: string, key: string): Promise<string | nu
         headers: { "Content-Type": "application/json", Accept: "application/json" },
         body: JSON.stringify({ query: TITLE_QUERY, variables: { search } }),
         signal: AbortSignal.timeout(8000),
-        next: { revalidate: 86400 },
+        next: { revalidate: 604800 /* 7d data cache - capped to stay inside the ISR write budget */ },
       });
       if (!res.ok) return null;
-      const json = (await res.json()) as { data?: { Page?: { media?: any[] } } };
+      const json = (await res.json()) as { data?: { Page?: { media?: AniListTitleMedia[] } } };
       const media = json?.data?.Page?.media || [];
       if (!media.length) return null;
 
@@ -190,7 +203,7 @@ async function fetchTitleCover(search: string, key: string): Promise<string | nu
           item?.title?.native,
           item?.title?.userPreferred,
         ]
-          .map((title: string | undefined) => dubTitleKey(title || ""))
+          .map((title) => dubTitleKey(title || ""))
           .filter(Boolean),
       }));
 

@@ -18,7 +18,7 @@ export async function POST(req: NextRequest) {
     const media = await getMediaBatch(safeIds);
     return NextResponse.json(
       { media },
-      { headers: { "Cache-Control": "public, s-maxage=300, stale-while-revalidate=600" } }
+      { headers: { "Cache-Control": "public, s-maxage=604800, stale-while-revalidate=2592000" } }
     );
   } catch {
     return NextResponse.json({ error: "Internal server error" }, { status: 500 });

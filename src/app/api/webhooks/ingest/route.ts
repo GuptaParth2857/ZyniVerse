@@ -50,7 +50,7 @@ async function uploadToStorage(key: string, buffer: Buffer, contentType: string,
   }
   const { error } = await supabase.storage
     .from(bucket)
-    .upload(key, buffer, { contentType, cacheControl: "31536000", upsert: false });
+    .upload(key, buffer, { contentType, cacheControl: "max-age=31536000, immutable", upsert: false });
   if (error) throw new Error(`storage upload failed: ${error.message}`);
   return supabase.storage.from(bucket).getPublicUrl(key).data.publicUrl;
 }

@@ -12,7 +12,7 @@ export async function GET(req: NextRequest) {
   if (!q?.trim())
     return Response.json(
       { results: [] },
-      { headers: { "Cache-Control": "public, s-maxage=300, stale-while-revalidate=600" } }
+      { headers: { "Cache-Control": "public, s-maxage=604800, stale-while-revalidate=2592000" } }
     );
 
   try {
@@ -20,12 +20,12 @@ export async function GET(req: NextRequest) {
     const results = [...data.anime, ...data.manga].slice(0, 20);
     return Response.json(
       { results },
-      { headers: { "Cache-Control": "public, s-maxage=300, stale-while-revalidate=600" } }
+      { headers: { "Cache-Control": "public, s-maxage=604800, stale-while-revalidate=2592000" } }
     );
   } catch {
     return Response.json(
       { results: [] },
-      { headers: { "Cache-Control": "public, s-maxage=300, stale-while-revalidate=600" } }
+      { headers: { "Cache-Control": "public, s-maxage=604800, stale-while-revalidate=2592000" } }
     );
   }
 }

@@ -9,20 +9,26 @@
  *   npm run build:sw
  */
 import {
+  API_REVALIDATE_MS,
   CACHEABLE_HOSTS,
   CACHEABLE_IMAGE_HOSTS,
+  IMAGE_PROXY_PATHS,
   MAX_ENTRIES,
+  NAV_REVALIDATE_MS,
   PAGE_MAX_AGE_MS,
   PUBLIC_API_PREFIXES,
 } from "../src/lib/offline-policy";
 
 /** Bump to invalidate every cache at once. */
-export const VERSION = "v7";
+export const VERSION = "v10";
 
 const PRECACHE = [
   "/offline",
   "/manifest.json",
   "/logo.png",
+  // Splash brand mark: without this the intro renders text but a blank logo
+  // when the very first load happens with no connection.
+  "/zyniverse-logo-3d.png",
   "/icons/icon-192.png",
   "/icons/icon-512.png",
   "/icons/icon-512-maskable.png",
@@ -56,12 +62,15 @@ const CACHES = {
 };
 const MAX_ENTRIES = ${JSON.stringify(MAX_ENTRIES)};
 const PAGE_MAX_AGE_MS = ${PAGE_MAX_AGE_MS};
+const NAV_REVALIDATE_MS = ${NAV_REVALIDATE_MS};
+const API_REVALIDATE_MS = ${API_REVALIDATE_MS};
 const PUBLIC_API_PREFIXES = ${JSON.stringify([...PUBLIC_API_PREFIXES])};
+const IMAGE_PROXY_PATHS = ${JSON.stringify([...IMAGE_PROXY_PATHS])};
 const CACHEABLE_HOSTS = ${JSON.stringify([...CACHEABLE_HOSTS])};
 const CACHEABLE_IMAGE_HOSTS = ${JSON.stringify([...CACHEABLE_IMAGE_HOSTS])};
 const PRECACHE = ${JSON.stringify(PRECACHE)};
 const STATIC_PREFIXES = ["/_next/static/", "/icons/", "/_next/image", "/images/", "/fonts/"];
-const EXACT_STATIC = ["/manifest.json", "/offline", "/logo.png", "/favicon.ico"];
+const EXACT_STATIC = ["/manifest.json", "/offline", "/logo.png", "/zyniverse-logo-3d.png", "/favicon.ico"];
 const NAV_TIMEOUT_MS = 4000;
 // Transport-level guard in addition to classify()'s API allowlist. Account,
 // auth and inbox pages may contain one user's private HTML; the browser must
@@ -85,12 +94,15 @@ function classify(request, url, selfOrigin) {
     }
     return { strategy: "passthrough", cache: null, reason: "third party " + url.hostname };
   }
+  if (IMAGE_PROXY_PATHS.indexOf(url.pathname) !== -1) {
+    return { strategy: "cache-first", cache: "images", reason: "image proxy" };
+  }
   if (url.pathname.indexOf("/api/") === 0) {
     const ok = PUBLIC_API_PREFIXES.some(function (p) {
       return url.pathname.indexOf(p) === 0;
     });
     return ok
-      ? { strategy: "network-first", cache: "api", reason: "public api" }
+      ? { strategy: "stale-while-revalidate", cache: "api", reason: "public api" }
       : { strategy: "passthrough", cache: null, reason: "private api - never cached" };
   }
   if (request.mode === "navigate") {
@@ -232,27 +244,42 @@ function networkFirst(request, cacheName, isNavigation) {
 }
 
 /**
- * Navigations are stale-first: return the saved page shell immediately and
- * refresh it in the background. The old network-first policy waited up to 4s
- * for the network before showing anything, which is why every cold navigation
- * felt frozen. Private pages never reach this function (see the fetch handler).
+ * Cached page shells and public API responses are reused for their own window
+ * with no network call at all. Only an older entry is refreshed in the
+ * background. This stops repeat navigation and catalogue polling from turning
+ * into CDN requests on every view.
  */
-function staleWhileRevalidate(request, cacheName, event, isNavigation) {
-  var refresh = fetch(request)
-    .then(function (response) {
-      store(cacheName, request, response);
-      return response;
-    })
-    .catch(function () {
-      return null;
+function cachedWithTimestamp(cacheName, request) {
+  return caches.open(cacheName).then(function (cache) {
+    return Promise.all([cache.match(request), cache.keys()]).then(function (results) {
+      var response = results[0];
+      if (!response) return { response: null, storedAt: 0 };
+      var key = results[1].find(function (candidate) { return candidate.url === request.url; });
+      return { response: response, storedAt: Number((key && key.headers.get("sw-stored-at")) || 0) };
     });
-  // Keep the worker alive until the background write finishes even after the
-  // cached response has been handed to the page.
-  event.waitUntil(refresh);
+  });
+}
 
-  return caches.match(request).then(function (cached) {
-    if (cached) return cached;
-    return refresh.then(function (response) {
+function staleWhileRevalidate(request, cacheName, event, isNavigation, windowMs) {
+  var refreshPromise = null;
+  var deliver = cachedWithTimestamp(cacheName, request).then(function (entry) {
+    var storedAt = entry.storedAt;
+    if (entry.response && storedAt && Date.now() - storedAt < windowMs) {
+      // Fresh enough: no fetch, no CDN request, no background work.
+      return entry.response;
+    }
+
+    refreshPromise = fetch(request)
+      .then(function (response) {
+        store(cacheName, request, response);
+        return response;
+      })
+      .catch(function () {
+        return null;
+      });
+
+    if (entry.response) return entry.response;
+    return refreshPromise.then(function (response) {
       if (response) return response;
       if (isNavigation) return offlineFallback(request);
       return new Response(JSON.stringify({ ok: false, offline: true }), {
@@ -261,6 +288,10 @@ function staleWhileRevalidate(request, cacheName, event, isNavigation) {
       });
     });
   });
+  // Keep the worker alive for the background refresh after the cached response
+  // has been handed to the page.
+  event.waitUntil(deliver.then(function () { return refreshPromise; }));
+  return deliver;
 }
 
 function cacheFirst(request, cacheName) {
@@ -288,6 +319,13 @@ function cacheFirst(request, cacheName) {
 self.addEventListener("fetch", function (event) {
   var request = event.request;
   var url = new URL(request.url);
+  // Next.js RSC payloads are fetched with these headers/markers. They are
+  // public-route data (private paths return above), so the same freshness
+  // window applies and hover/viewport prefetching stops hitting the CDN on
+  // every repeat view.
+  var isRscPrefetch = url.searchParams.has("_rsc") ||
+    request.headers.get("purpose") === "prefetch" ||
+    request.headers.has("next-router-prefetch");
 
   if (request.method !== "GET" && CACHEABLE_HOSTS.indexOf(url.hostname) === -1) return;
 
@@ -309,11 +347,19 @@ self.addEventListener("fetch", function (event) {
 
   if (decision.strategy === "passthrough") return;
 
-  if (decision.strategy === "cache-first") {
-    event.respondWith(cacheFirst(request, CACHES[decision.cache]));
-  } else if (request.mode === "navigate" && decision.cache === "pages") {
+  if (decision.strategy === "stale-while-revalidate") {
+    var isNavigation = decision.cache === "pages" && request.mode === "navigate";
+    var windowMs = decision.cache === "api" ? API_REVALIDATE_MS : NAV_REVALIDATE_MS;
     event.respondWith(
-      staleWhileRevalidate(request, CACHES[decision.cache], event, true)
+      staleWhileRevalidate(request, CACHES[decision.cache], event, isNavigation, windowMs)
+    );
+  } else if (decision.strategy === "cache-first") {
+    event.respondWith(cacheFirst(request, CACHES[decision.cache]));
+  } else if (
+    (request.mode === "navigate" || isRscPrefetch) && decision.cache === "pages"
+  ) {
+    event.respondWith(
+      staleWhileRevalidate(request, CACHES[decision.cache], event, request.mode === "navigate", NAV_REVALIDATE_MS)
     );
   } else {
     event.respondWith(networkFirst(request, CACHES[decision.cache], false));

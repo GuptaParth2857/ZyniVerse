@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import IndianVoiceActorsClient from "./client";
 
-const BASE_URL = process.env.NEXT_PUBLIC_BASE_URL || "https://zyverse.in";
+const BASE_URL = process.env.NEXT_PUBLIC_SOCIAL_BASE_URL || "https://zyverse.in";
 
 export const metadata: Metadata = {
   title: "Indian Anime Voice Actors — Hindi, Tamil & Telugu Dubs",

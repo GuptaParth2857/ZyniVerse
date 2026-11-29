@@ -60,14 +60,27 @@ export function proxyImageAbsoluteUrl(url: string | null | undefined): string | 
 }
 
 /**
- * Artwork is loaded straight from its original host. No website proxy hop:
- * if the host fails, the caller shows a local branded placeholder instead.
+ * Ordered artwork candidates. A dead hotlink gets a second chance through our
+ * own image proxy, then through any strictly resolved fallback cover (MAL id or
+ * title lookup). Every candidate is real artwork — never a generated URL.
  */
-export function imageCandidates(url: string | null | undefined): string[] {
-  // Server payloads sometimes arrive already proxied. Unwrap them so the phone
-  // loads the original CDN URL directly.
-  const direct = directImageUrl(unproxyImageUrl(url));
-  return direct ? [direct] : [];
+export function imageCandidates(
+  url: string | null | undefined,
+  fallbackUrl?: string | null
+): string[] {
+  const candidates: string[] = [];
+  const add = (value: string | null | undefined) => {
+    // Server payloads sometimes arrive already proxied. Unwrap them so the
+    // phone tries the original CDN URL first.
+    const direct = directImageUrl(unproxyImageUrl(value));
+    if (!direct || candidates.includes(direct)) return;
+    candidates.push(direct);
+    const proxied = proxyImageAbsoluteUrl(direct);
+    if (proxied && !candidates.includes(proxied)) candidates.push(proxied);
+  };
+  add(url);
+  add(fallbackUrl);
+  return candidates;
 }
 
 export function unproxyImageUrl(url: string | null | undefined): string | null | undefined {

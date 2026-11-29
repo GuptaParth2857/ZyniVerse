@@ -2,58 +2,10 @@ import { Linking } from 'react-native';
 import { navigationRef } from '../navigation/navigationRef';
 
 /**
- * User-facing web destinations in the app stay on ZyniVerse's own origin by
- * default. Only explicitly trusted official platform URLs (e.g. Crunchyroll,
- * YouTube, Netflix) may be opened externally when the UI intentionally links
- * to "where to watch". Unknown, shortlink, forum, or piracy-risk domains are
- * never opened from a tap target.
+ * User-facing web destinations stay inside the app and on ZyniVerse's own
+ * origin. No third-party site is opened or named as a data source.
  */
 export const SAFE_WEB_ORIGIN = 'https://zyverse.in';
-
-const TRUSTED_PLATFORM_HOSTS = new Set([
-  'youtube.com',
-  'www.youtube.com',
-  'm.youtube.com',
-  'music.youtube.com',
-  'youtu.be',
-  'crunchyroll.com',
-  'www.crunchyroll.com',
-  'netflix.com',
-  'www.netflix.com',
-  'primevideo.com',
-  'www.primevideo.com',
-  'amazon.com',
-  'www.amazon.com',
-  'disneyplus.com',
-  'www.disneyplus.com',
-  'hotstar.com',
-  'www.hotstar.com',
-  'jiohotstar.com',
-  'www.jiohotstar.com',
-  'sonyliv.com',
-  'www.sonyliv.com',
-  'jiocinema.com',
-  'www.jiocinema.com',
-  'zee5.com',
-  'www.zee5.com',
-  'mxplayer.in',
-  'www.mxplayer.in',
-  'tv.apple.com',
-  'animelab.com',
-  'www.animelab.com',
-  'hidive.com',
-  'www.hidive.com',
-  'bilibili.tv',
-  'www.bilibili.tv',
-  'abema.tv',
-  'dazn.com',
-  'www.dazn.com',
-  // Source sites we deliberately link to from Dub Hub / schedule cards.
-  'animedubhindi.link',
-  'www.animedubhindi.link',
-  'desidubanime.com',
-  'www.desidubanime.com',
-]);
 
 function isSameOrigin(value: string): boolean {
   try {
@@ -64,74 +16,24 @@ function isSameOrigin(value: string): boolean {
   }
 }
 
-function normalizeHttpUrl(value?: string | null): URL | null {
-  if (!value || typeof value !== 'string') return null;
-  const trimmed = value.trim();
-  if (!trimmed) return null;
-  try {
-    const parsed = new URL(trimmed);
-    if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') return null;
-    return parsed;
-  } catch {
-    return null;
-  }
-}
-
-/** True only for known official streaming/platform domains. */
-export function isTrustedPlatformUrl(value?: string | null): boolean {
-  const parsed = normalizeHttpUrl(value);
-  if (!parsed) return false;
-  const host = parsed.hostname.toLowerCase();
-  if (TRUSTED_PLATFORM_HOSTS.has(host)) {
-    // amazon.com is allowed only for Prime Video watch pages.
-    if (host === 'amazon.com' || host === 'www.amazon.com') {
-      return /^\/(?:gp\/video|dp)\b/i.test(parsed.pathname);
-    }
-    return true;
-  }
+/** Kept for API compatibility; the app no longer opens third-party sites. */
+export function isTrustedPlatformUrl(_value?: string | null): boolean {
   return false;
 }
 
-/** Return a trusted external platform URL, or null when not allowed. */
-export function trustedExternalUrl(value?: string | null): string | null {
-  const parsed = normalizeHttpUrl(value);
-  if (!parsed || !isTrustedPlatformUrl(parsed.toString())) return null;
-  // Always open over https for trusted platforms.
-  parsed.protocol = 'https:';
-  return parsed.toString();
+/** Kept for API compatibility; the app no longer opens third-party sites. */
+export function trustedExternalUrl(_value?: string | null): string | null {
+  return null;
 }
 
-export function platformLabelForUrl(value?: string | null): string {
-  const parsed = normalizeHttpUrl(value);
-  if (!parsed) return 'Watch';
-  const host = parsed.hostname.toLowerCase().replace(/^www\./, '');
-  if (host === 'youtu.be' || host.includes('youtube')) return 'YouTube';
-  if (host.includes('crunchyroll')) return 'Crunchyroll';
-  if (host.includes('netflix')) return 'Netflix';
-  if (host.includes('primevideo') || host.includes('amazon.com')) return 'Prime Video';
-  if (host.includes('disneyplus')) return 'Disney+';
-  if (host.includes('jiohotstar') || host.includes('hotstar')) return 'JioHotstar';
-  if (host.includes('sonyliv')) return 'SonyLIV';
-  if (host.includes('jiocinema')) return 'JioCinema';
-  if (host.includes('zee5')) return 'ZEE5';
-  if (host.includes('mxplayer')) return 'MX Player';
-  if (host.includes('hidive')) return 'HIDIVE';
-  if (host.includes('bilibili')) return 'Bilibili';
-  if (host.includes('abema')) return 'ABEMA';
-  if (host.includes('apple')) return 'Apple TV';
-  return parsed.hostname.replace(/^www\./, '');
+/** Kept for API compatibility; the app no longer names third-party platforms. */
+export function platformLabelForUrl(_value?: string | null): string {
+  return 'Watch';
 }
 
-/** Open a trusted official platform URL in the system browser/app. */
-export async function openTrustedExternalUrl(value?: string | null): Promise<boolean> {
-  const url = trustedExternalUrl(value);
-  if (!url) return false;
-  try {
-    await Linking.openURL(url);
-    return true;
-  } catch {
-    return false;
-  }
+/** Kept for API compatibility; the app no longer leaves the app for externals. */
+export async function openTrustedExternalUrl(_value?: string | null): Promise<boolean> {
+  return false;
 }
 
 /** Return a safe same-origin path, mapping any foreign URL to `fallback`. */
@@ -192,7 +94,7 @@ function nativeRouteForPath(path: string): NativeNav | null {
   if (clean === '/profile' && params.get('tab') === 'api') return null;
 
   if (/^\/(tournaments?|arena)\/?$/i.test(clean)) return { name: 'Tournaments', tab: true };
-  if (/^\/channels\/?$/i.test(clean)) return { name: 'Channels', tab: true };
+  if (/^\/channels\/?$/i.test(clean)) return { name: 'Channels' };
   if (/^\/forum\/?$/i.test(clean)) return { name: 'Forum', tab: true };
   if (/^\/reels\/?$/i.test(clean)) return { name: 'Reels' };
   if (/^\/feed\/?$/i.test(clean)) return { name: 'Feed' };
@@ -293,21 +195,35 @@ function navigateNative(path: string): boolean {
   }
 }
 
-/** Open a ZyniVerse page in-app, or a trusted official platform URL externally. */
+/** Account/API-token pages must receive the app session inside the WebView. */
+function needsAuth(path: string): boolean {
+  const clean = path.split('?')[0].replace(/\/+$/, '').toLowerCase();
+  return [
+    '/profile',
+    '/settings',
+    '/premium',
+    '/earn',
+    '/rewards',
+    '/my-orders',
+    '/orders',
+    '/commissions',
+    '/saved',
+    '/lists',
+    '/user',
+    '/u/',
+  ].some((prefix) => clean === prefix || clean.startsWith(`${prefix}/`));
+}
+
+/** Open a ZyniVerse page in-app. Foreign URLs never leave the app. */
 export function openSafeWebUrl(value?: string | null, fallback = '/'): void {
-  const trusted = trustedExternalUrl(value);
-  if (trusted) {
-    Linking.openURL(trusted).catch(() => {});
-    return;
-  }
   const path = internalPath(value, fallback);
   if (navigateNative(path)) return;
   if (navigationRef.isReady()) {
     try {
-      navigationRef.navigate('Web', { path });
+      navigationRef.navigate('Web', { path, auth: needsAuth(path) });
       return;
     } catch {
-      // fall through to browser
+      // fall through to in-app WebView via Linking fallback below
     }
   }
   Linking.openURL(safeWebUrl(path, fallback)).catch(() => {});

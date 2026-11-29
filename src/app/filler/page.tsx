@@ -7,11 +7,41 @@ import FillerSearch from "@/components/FillerSearch";
 import AdBanner from "@/components/AdBanner";
 import NativeBannerAd from "@/components/NativeBannerAd";
 import { getPopularFillerAnime, getFillerData } from "@/lib/filler";
+import {
+  breadcrumbJsonLd,
+  FILLER_LAST_MODIFIED,
+  jsonLd,
+  LAST_REVIEWED_LABEL,
+  reviewedWebPageJsonLd,
+} from "@/lib/seo-freshness";
+
+const FILLER_URL = "https://zyverse.in/filler";
+const FILLER_DESCRIPTION =
+  "Stop wasting time on filler. Every episode of 200+ anime marked as canon, filler, or mixed. Naruto (40% filler), One Piece, Bleach, Boruto & more — updated weekly.";
+
+// Schema and the visible FAQ below share one source, so the structured answer
+// can never drift from what the reader actually sees on the page.
+const FILLER_FAQS = [
+  {
+    question: "Are filler episodes always bad?",
+    answer:
+      "No. Some filler episodes are fun character stories. They are usually optional for the main plot, but you can still watch them if you enjoy the series.",
+  },
+  {
+    question: "Where does ZyniVerse get filler data?",
+    answer:
+      "We combine community-reviewed filler lists, episode metadata, and manual checks for popular titles. Episode classifications can change when better source information becomes available.",
+  },
+  {
+    question: "Should I skip mixed episodes?",
+    answer:
+      "If you only want main-story canon, you can skip many mixed episodes, but check the note first. Some mixed episodes include important scenes.",
+  },
+];
 
 export const metadata: Metadata = {
   title: "Anime Filler List — Skip Filler in Naruto, One Piece, Bleach (2026 Updated)",
-  description:
-    "Stop wasting time on filler. Every episode of 200+ anime marked as canon, filler, or mixed. Naruto (40% filler), One Piece, Bleach, Boruto & more — updated weekly.",
+  description: FILLER_DESCRIPTION,
   keywords: [
     "anime filler list", "naruto filler list", "one piece filler list",
     "bleach filler list", "boruto filler list", "dragon ball filler list",
@@ -37,7 +67,31 @@ export const metadata: Metadata = {
   robots: { index: true, follow: true },
 };
 
-export const revalidate = 259200; // 24 hours - reduced ISR writes
+export const revalidate = 604800; // 7 days - capped to stay inside the ISR write budget
+
+const fillerJsonLd = {
+  "@context": "https://schema.org",
+  "@graph": [
+    reviewedWebPageJsonLd(
+      FILLER_URL,
+      "Anime Filler List — Skip Filler in Naruto, One Piece, Bleach (2026 Updated)",
+      FILLER_DESCRIPTION,
+      FILLER_LAST_MODIFIED,
+    ),
+    breadcrumbJsonLd([
+      { name: "Home", url: "https://zyverse.in" },
+      { name: "Filler Guides" },
+    ]),
+    {
+      "@type": "FAQPage",
+      mainEntity: FILLER_FAQS.map((faq) => ({
+        "@type": "Question",
+        name: faq.question,
+        acceptedAnswer: { "@type": "Answer", text: faq.answer },
+      })),
+    },
+  ],
+};
 
 export default async function FillerListingPage() {
   const [popular, all] = await Promise.allSettled([
@@ -48,13 +102,21 @@ export default async function FillerListingPage() {
   const allShows = all.status === "fulfilled" ? all.value : [];
   const allShowsSorted = [...allShows].sort((a, b) => a.title.localeCompare(b.title));
   return (
-    <div className="mx-auto max-w-7xl px-4 py-10 sm:px-6 animate-page-in">
+    <>
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{ __html: jsonLd(fillerJsonLd) }}
+      />
+      <div className="mx-auto max-w-7xl px-4 py-10 sm:px-6 animate-page-in">
       {/* Breadcrumbs */}
       <nav className="mb-6 flex items-center gap-2 text-xs text-[var(--color-mute)]">
         <Link href="/" className="hover:text-[var(--color-cyan)] transition-colors">Home</Link>
         <span>/</span>
         <span className="text-[var(--color-ink)]">Filler Guides</span>
       </nav>
+      <p className="-mt-4 mb-6 text-[10px] text-[var(--color-mute)]">
+        Last reviewed {LAST_REVIEWED_LABEL} · episode labels are checked against community lists and source metadata.
+      </p>
 
       <div className="mb-6">
         <p className="font-mono text-xs uppercase tracking-[0.2em] text-[var(--color-magenta)]">Filler Guides</p>
@@ -185,23 +247,18 @@ export default async function FillerListingPage() {
       <section className="mt-8 rounded-2xl border border-[var(--color-line)] bg-[var(--color-panel)]/40 p-6 sm:p-8">
         <h2 className="font-display text-xl font-bold text-white">Filler guide FAQ</h2>
         <div className="mt-4 space-y-4 text-sm text-[var(--color-mute)]">
-          <div>
-            <h3 className="font-semibold text-white">Are filler episodes always bad?</h3>
-            <p className="mt-1">No. Some filler episodes are fun character stories. They are usually optional for the main plot, but you can still watch them if you enjoy the series.</p>
-          </div>
-          <div>
-            <h3 className="font-semibold text-white">Where does ZyniVerse get filler data?</h3>
-            <p className="mt-1">We combine community-reviewed filler lists, episode metadata, and manual checks for popular titles. Episode classifications can change when better source information becomes available.</p>
-          </div>
-          <div>
-            <h3 className="font-semibold text-white">Should I skip mixed episodes?</h3>
-            <p className="mt-1">If you only want main-story canon, you can skip many mixed episodes, but check the note first. Some mixed episodes include important scenes.</p>
-          </div>
+          {FILLER_FAQS.map((faq) => (
+            <div key={faq.question}>
+              <h3 className="font-semibold text-white">{faq.question}</h3>
+              <p className="mt-1">{faq.answer}</p>
+            </div>
+          ))}
         </div>
       </section>
 
       {/* Native banner after filler list */}
       <NativeBannerAd className="mt-8" />
-    </div>
+      </div>
+    </>
   );
 }

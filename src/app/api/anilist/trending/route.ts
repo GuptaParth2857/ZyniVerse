@@ -10,6 +10,6 @@ export const GET = anilistRoute(async (req) => {
   const perPage = Math.min(Number(url.searchParams.get("perPage")) || 18, 50);
   const data = await getTrending(perPage);
   return Response.json(data, {
-    headers: { "Cache-Control": "public, s-maxage=300, stale-while-revalidate=600" },
+    headers: { "Cache-Control": "public, s-maxage=604800, stale-while-revalidate=2592000" },
   });
 });

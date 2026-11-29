@@ -10,7 +10,7 @@ export const dynamic = "force-dynamic";
 // anime pages from hitting the origin on every view; a 60s window is short
 // enough that a freshly posted review shows up almost immediately.
 const CACHE_HEADERS = {
-  "Cache-Control": "public, s-maxage=60, stale-while-revalidate=300",
+  "Cache-Control": "public, s-maxage=604800, stale-while-revalidate=2592000",
 };
 
 export async function GET(req: NextRequest) {

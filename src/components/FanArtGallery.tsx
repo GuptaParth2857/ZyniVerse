@@ -3,8 +3,9 @@
 import { useState, useEffect, useRef } from "react";
 import Link from "next/link";
 import { useSession } from "next-auth/react";
-import { motion, AnimatePresence } from "framer-motion";
+import { motion, AnimatePresence, useReducedMotion } from "framer-motion";
 import FanArtCard from "@/components/FanArtCard";
+import styles from "./FanArtGallery.module.css";
 
 interface FanArtItem {
   id: string;
@@ -238,6 +239,16 @@ export default function FanArtGallery() {
 
   const activeFilters = [artTypeFilter, animeFilter.trim()].filter(Boolean).length;
   const isFiltered = activeFilters > 0 || sort !== "recent";
+  const reduceMotion = useReducedMotion();
+  const reveal = (delay: number, y = 16) => ({
+    initial: reduceMotion ? false : { opacity: 0, y },
+    animate: { opacity: 1, y: 0 },
+    transition: {
+      duration: reduceMotion ? 0 : 0.55,
+      delay: reduceMotion ? 0 : delay,
+      ease: [0.22, 1, 0.36, 1] as const,
+    },
+  });
 
   return (
     <>
@@ -253,43 +264,25 @@ export default function FanArtGallery() {
       />
 
       {/* ─────────── HERO ─────────── */}
-      <section className="relative overflow-hidden rounded-3xl border border-[var(--color-line)] bg-[var(--color-panel)]/60 py-12 text-center backdrop-blur-sm sm:py-16">
-        <div className="neon-banner-card pointer-events-none absolute inset-0" />
-        <div className="relative z-10 mx-auto max-w-3xl px-6">
-          <motion.p
-            initial={{ opacity: 0, y: 10 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.5 }}
-            className="console-label mb-4"
-          >
+      <section className={styles.hero}>
+        <span className={`${styles.brush} ${styles.brushOne}`} aria-hidden />
+        <span className={`${styles.brush} ${styles.brushTwo}`} aria-hidden />
+        <span className={`${styles.brush} ${styles.brushThree}`} aria-hidden />
+        <div className={styles.heroInner}>
+          <motion.p {...reveal(0, 10)} className={styles.kicker}>
             Community Art · Fan Creations
           </motion.p>
 
-          <motion.h1
-            initial={{ opacity: 0, y: 16 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.6, delay: 0.05 }}
-            className="neon-text-gradient font-display text-4xl font-black tracking-tight sm:text-6xl"
-          >
+          <motion.h1 {...reveal(0.05, 18)} className={styles.title}>
             Fan Art Gallery
           </motion.h1>
 
-          <motion.p
-            initial={{ opacity: 0, y: 16 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.6, delay: 0.12 }}
-            className="mx-auto mt-4 max-w-xl text-sm text-[var(--color-mute)] sm:text-base"
-          >
+          <motion.p {...reveal(0.12, 16)} className={styles.lede}>
             Share your artwork and explore stunning fan creations from animators, illustrators
             and artists across the community.
           </motion.p>
 
-          <motion.div
-            initial={{ opacity: 0, y: 16 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.6, delay: 0.18 }}
-            className="mt-7 flex flex-col items-center justify-center gap-3 sm:flex-row"
-          >
+          <motion.div {...reveal(0.18, 16)} className={styles.heroActions}>
             {session?.user?.id ? (
               <Link
                 href="/fanart/upload"
@@ -308,7 +301,8 @@ export default function FanArtGallery() {
               </Link>
             )}
             {totalCount > 0 && (
-              <span className="glass-badge !px-4 !py-2 !text-xs">
+              <span className={styles.countChip}>
+                <span className={styles.countDot} aria-hidden />
                 {totalCount.toLocaleString()} {totalCount === 1 ? "creation" : "creations"} shared
               </span>
             )}
@@ -318,10 +312,8 @@ export default function FanArtGallery() {
 
       {/* ─────────── FILTERS ─────────── */}
       <motion.div
-        initial={{ opacity: 0, y: 16 }}
-        animate={{ opacity: 1, y: 0 }}
-        transition={{ duration: 0.5, delay: 0.2 }}
-        className="glass-panel sticky top-20 z-30 mt-8 flex flex-col gap-3 p-3 md:flex-row md:items-center md:justify-between lg:top-16"
+        {...reveal(0.2)}
+        className={`glass-panel ${styles.dock} sticky top-20 z-30 mt-8 flex flex-col gap-3 p-3 md:flex-row md:items-center md:justify-between lg:top-16`}
       >
         <div className="flex flex-wrap items-center gap-2">
           {/* Sort */}
@@ -330,14 +322,24 @@ export default function FanArtGallery() {
               <button
                 key={opt.value}
                 onClick={() => setSort(opt.value)}
-                className={`flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold transition-all ${
+                aria-pressed={sort === opt.value}
+                className={`${styles.sortButton} flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold transition-colors ${
                   sort === opt.value
-                    ? "bg-[var(--color-magenta)]/20 text-[var(--color-magenta)]"
-                    : "text-[var(--color-mute)] hover:bg-white/5 hover:text-white"
+                    ? "text-[var(--color-magenta)]"
+                    : "text-[var(--color-mute)] hover:text-white"
                 }`}
               >
-                <span>{opt.icon}</span>
-                {opt.label}
+                {sort === opt.value && (
+                  <motion.span
+                    layoutId="fanart-sort-active"
+                    className="absolute inset-0 rounded-md bg-[var(--color-magenta)]/20 ring-1 ring-inset ring-[var(--color-magenta)]/40"
+                    transition={reduceMotion ? { duration: 0 } : { type: "spring", stiffness: 420, damping: 34 }}
+                  />
+                )}
+                <span className="relative z-10 flex items-center gap-1.5">
+                  <span>{opt.icon}</span>
+                  {opt.label}
+                </span>
               </button>
             ))}
           </div>
@@ -350,7 +352,7 @@ export default function FanArtGallery() {
             <select
               value={artTypeFilter}
               onChange={(e) => setArtTypeFilter(e.target.value)}
-              className="glass-input appearance-none rounded-lg py-2 pl-9 pr-8 text-xs font-medium text-white focus:outline-none"
+              className={`glass-input ${styles.select} appearance-none rounded-lg py-2 pl-9 pr-8 text-xs font-medium text-white focus:outline-none`}
             >
               {ART_TYPES.map((t) => (
                 <option key={t.value} value={t.value} className="bg-[var(--color-panel)] text-white">
@@ -374,7 +376,7 @@ export default function FanArtGallery() {
             placeholder="Search by anime..."
             value={animeFilter}
             onChange={(e) => setAnimeFilter(e.target.value)}
-            className="glass-input w-full rounded-lg py-2 pl-9 pr-4 text-xs text-white placeholder:text-[var(--color-mute)] focus:outline-none"
+            className={`glass-input ${styles.search} w-full rounded-lg py-2 pl-9 pr-4 text-xs text-white placeholder:text-[var(--color-mute)] focus:outline-none`}
           />
           {animeFilter && (
             <button
@@ -420,7 +422,7 @@ export default function FanArtGallery() {
       {/* ─────────── GALLERY ─────────── */}
       <div className="mt-8">
         {loading ? (
-          <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-4">
+          <div className={styles.grid}>
             {Array.from({ length: 8 }).map((_, i) => (
               <div key={i} className="overflow-hidden rounded-2xl border border-[var(--color-line)] bg-[var(--color-panel)]">
                 <div className="shimmer aspect-[3/4]" />
@@ -438,8 +440,8 @@ export default function FanArtGallery() {
             className="glass-panel flex flex-col items-center justify-center py-20 text-center"
           >
             <div className="relative mb-6 flex h-24 w-24 items-center justify-center">
-              <div className="absolute inset-0 animate-[spin_6s_linear_infinite] rounded-3xl border-2 border-dashed border-red-500/40" />
-              <span className="text-5xl">😵</span>
+              <div className={`${styles.doodleRing} absolute inset-0 rounded-3xl border-2 border-dashed border-red-500/40`} />
+              <span className={`${styles.doodle} text-5xl`}>😵</span>
             </div>
             <p className="font-display text-xl font-bold text-white">Couldn&apos;t load the gallery</p>
             <p className="mt-2 max-w-sm text-sm text-[var(--color-mute)]">
@@ -459,8 +461,8 @@ export default function FanArtGallery() {
             className="glass-panel flex flex-col items-center justify-center py-20 text-center"
           >
             <div className="relative mb-6 flex h-24 w-24 items-center justify-center">
-              <div className="absolute inset-0 animate-[spin_6s_linear_infinite] rounded-3xl border-2 border-dashed border-[var(--color-violet)]/40" />
-              <span className="text-5xl">🖼️</span>
+              <div className={`${styles.doodleRing} absolute inset-0 rounded-3xl border-2 border-dashed border-[var(--color-violet)]/40`} />
+              <span className={`${styles.doodle} text-5xl`}>🖼️</span>
             </div>
             <p className="font-display text-xl font-bold text-white">No fan art found</p>
             <p className="mt-2 max-w-sm text-sm text-[var(--color-mute)]">
@@ -479,7 +481,7 @@ export default function FanArtGallery() {
           </motion.div>
         ) : (
           <>
-            <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-4">
+            <div className={styles.grid}>
               {items.map((item, i) => (
                 <FanArtCard
                   key={item.id}

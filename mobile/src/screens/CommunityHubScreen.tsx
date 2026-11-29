@@ -15,6 +15,7 @@ import PressableScale from '../components/PressableScale';
 import { useTheme } from '../hooks/useTheme';
 import { colors, spacing, fontSize, borderRadius } from '../theme';
 import { listLocalRecords, putLocalRecord } from '../services/localRepo';
+import { maybePromptForReview } from '../services/reviewPrompt';
 
 interface LocalClub {
   slug: string;
@@ -100,6 +101,7 @@ export default function CommunityHubScreen() {
       const next = { ...club, joined: !club.joined, createdAt: Date.now() };
       await putLocalRecord('community:clubs', next, club.slug);
       await load();
+      if (!club.joined) void maybePromptForReview('community');
     },
     [load]
   );

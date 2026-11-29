@@ -10,9 +10,9 @@ import {
 import AnimeUnavailableCard from "@/components/AnimeUnavailableCard";
 import { PageTransition } from "@/components/PageTransition";
 
-export const revalidate = 86400;
+export const revalidate = 604800; // 7 days - capped to stay inside the ISR write budget
 
-const BASE_URL = process.env.NEXT_PUBLIC_BASE_URL || "https://zyverse.in";
+const BASE_URL = process.env.NEXT_PUBLIC_SOCIAL_BASE_URL || "https://zyverse.in";
 
 export const metadata: Metadata = {
   title: "Anime Studios Directory",
@@ -37,7 +37,7 @@ interface StudioSummary {
 const getCachedPopular = unstable_cache(
   async () => getPopular(50),
   ["popular-studios-v1"],
-  { revalidate: 86400, tags: ["anilist-catalog"] },
+  { revalidate: 604800 /* 7d data cache - capped to stay inside the ISR write budget */, tags: ["anilist-catalog"] },
 );
 
 function summarizeStudios(media: Media[]): StudioSummary[] {

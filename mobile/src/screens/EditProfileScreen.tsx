@@ -17,6 +17,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import * as ImagePicker from 'expo-image-picker';
 import { colors, themed, spacing, fontSize, borderRadius } from '../theme';
 import { useTheme } from '../hooks/useTheme';
+import AmbientGlow from '../components/cinematic/AmbientGlow';
 import { api, getCurrentUser } from '../services/api';
 import { directImageUrl, unproxyImageUrl } from '../lib/avatar-src';
 import { ProfileResponse } from '../types';
@@ -57,7 +58,7 @@ const ANIME_AVATAR_PRESETS = [
   { name: 'Denji', url: 'https://s4.anilist.co/file/anilistcdn/character/large/b130102-FO1VHNnEnLlB.png' },
 ];
 
-const MAX_UPLOAD_BYTES = 5 * 1024 * 1024;
+const MAX_UPLOAD_BYTES = 4 * 1024 * 1024;
 
 /**
  * Absolute avatar/preset URL, using the original artwork host first.
@@ -198,7 +199,7 @@ export default function EditProfileScreen() {
         }
 
         if (asset.fileSize && asset.fileSize > MAX_UPLOAD_BYTES) {
-          Alert.alert('Image too large', 'Please pick an image under 5 MB.');
+          Alert.alert('Image too large', 'Please pick an image under 4 MB.');
           return;
         }
 
@@ -272,8 +273,10 @@ export default function EditProfileScreen() {
   if (error) return <ErrorView message={error} onRetry={load} />;
 
   return (
-    <KeyboardAvoidingView
-      style={[styles.container, { backgroundColor: themeColors.background }]}
+    <View style={{ flex: 1, backgroundColor: themeColors.background }}>
+      <AmbientGlow tint={themeColors.primary || '#22d3ee'} tintAlt="#a855f7" intensity={0.7} />
+      <KeyboardAvoidingView
+      style={[styles.container, { backgroundColor: 'transparent' }]}
       behavior={Platform.OS === 'ios' ? 'padding' : undefined}
     >
       <ScrollView
@@ -603,7 +606,8 @@ export default function EditProfileScreen() {
           )}
         </TouchableOpacity>
       </View>
-    </KeyboardAvoidingView>
+      </KeyboardAvoidingView>
+    </View>
   );
 }
 

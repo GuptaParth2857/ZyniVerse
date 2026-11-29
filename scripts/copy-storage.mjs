@@ -66,7 +66,7 @@ async function copyFile(bucket, path) {
   const contentType = blob.type || "application/octet-stream";
   const { error: upErr } = await newSb.storage.from(bucket).upload(path, buf, {
     contentType,
-    cacheControl: "31536000",
+    cacheControl: "max-age=31536000, immutable",
     upsert: true,
   });
   if (upErr) {

@@ -13,6 +13,7 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useNavigation } from '@react-navigation/native';
 import { useTheme } from '../hooks/useTheme';
+import { useReducedMotion } from '../hooks/useReducedMotion';
 import { api } from '../services/api';
 import { QuizQuestion } from '../types';
 import ScreenHeader from '../components/ScreenHeader';
@@ -47,6 +48,7 @@ export default function QuizScreen() {
   const [burst, setBurst] = useState(0);
 
   const progress = useRef(new Animated.Value(0)).current;
+  const reducedMotion = useReducedMotion();
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -73,12 +75,17 @@ export default function QuizScreen() {
 
   useEffect(() => {
     if (questions.length === 0) return;
+    const target = (index + (result ? 1 : 0)) / questions.length;
+    if (reducedMotion) {
+      progress.setValue(target);
+      return;
+    }
     Animated.timing(progress, {
-      toValue: (index + (result ? 1 : 0)) / questions.length,
+      toValue: target,
       duration: 380,
       useNativeDriver: false,
     }).start();
-  }, [index, result, questions.length, progress]);
+  }, [index, progress, questions.length, reducedMotion, result]);
 
   const current = questions[index];
 

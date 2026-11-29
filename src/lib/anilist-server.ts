@@ -6,7 +6,11 @@ const USER_AGENT = "ZyniVerse/1.0 (https://zyverse.in)";
 
 async function gql(query: string, variables: Record<string, unknown> = {}) {
   'use cache'
-  cacheLife('hours');
+  // `hours` preset has expire=1d, which Next 16 promotes to the route's ISR
+  // window (seen as `1d` in `next build` on every page that imports this).
+  // Keep metadata fresh hourly, but make the route-level expiry a week so the
+  // ISR write budget does not grow on every visit.
+  cacheLife({ stale: 300, revalidate: 3600, expire: 604800 });
 
   const res = await fetch(ENDPOINT, {
     method: "POST",

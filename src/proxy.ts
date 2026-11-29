@@ -113,7 +113,7 @@ function isPublicApiException(pathname: string): boolean {
 // invocations.
 //
 // This file handles:
-// - refusing crawlers at the analytics ingest endpoints
+// - refusing crawlers and unverified clients at the analytics ingest endpoints
 // - lightweight per-IP rate limiting for abusive/high-cost traffic on /api/*,
 //   /search query variants, /filler/*, and parameterized/catalog routes while
 //   allowing legitimate search/AI-discovery crawlers to remain indexable
@@ -242,6 +242,16 @@ function isParameterizedCatalogPath(pathname: string): boolean {
   return PARAMETERIZED_CATALOG_PREFIXES.some((prefix) => pathname.startsWith(prefix));
 }
 
+/**
+ * Any unique-ID page under these prefixes can create an ISR entry on first hit.
+ * Known bad bots are answered here, before a Node render, so enumeration can no
+ * longer burn Function Duration / ISR Writes. Discovery and social unfurlers are
+ * deliberately not in this block (see `blockedBot` below).
+ */
+function isHighCardinalityPath(pathname: string): boolean {
+  return PARAMETERIZED_CATALOG_PREFIXES.some((prefix) => pathname.startsWith(prefix));
+}
+
 // Low-value / noindex surfaces disallowed in robots.ts. Training, SEO and
 // unknown bots are answered before any render; discovery bots stay allowed.
 const NOINDEX_PATH_PREFIXES = [
@@ -329,11 +339,11 @@ export async function proxy(request: NextRequest, event: NextFetchEvent) {
   const isApi = pathname.startsWith("/api/");
   const isRead = method === "GET" || method === "HEAD";
 
-  // Hard-404 abusive crawlers on noindex/private surfaces before any render,
-  // rate-limit bookkeeping or bot-hit reporting. Search/AI-search crawlers,
-  // AdSense (monitor) and social unfurlers remain allowed; training/SEO/unknown
-  // bots are the ones enumerating these high-cardinality routes.
-  if (isRead && isNoindexMirrorPath(pathname)) {
+  // Hard-404 abusive crawlers on noindex/private surfaces AND every unique-ID
+  // catalog route before any render, rate-limit bookkeeping or bot-hit reporting.
+  // Search/AI-search crawlers, AdSense (monitor) and social unfurlers remain
+  // allowed; training/SEO/unknown bots are the ones enumerating these routes.
+  if (isRead && (isNoindexMirrorPath(pathname) || isHighCardinalityPath(pathname))) {
     const blockedBot =
       !userAgent.trim() ||
       (botInfo !== null &&
@@ -368,8 +378,9 @@ export async function proxy(request: NextRequest, event: NextFetchEvent) {
   }
 
   // -------------------------------------------------------------------------
-  // Analytics ingest: refuse crawlers and empty/missing UAs here.
-  // Answering from the Proxy means the route handler never runs.
+  // Analytics ingest: refuse crawlers and empty/missing UAs here, and require
+  // the same human token as the rest of the browser API. Answering from the
+  // Proxy means the route handler (and its DB writes) never runs.
   // -------------------------------------------------------------------------
   if (pathname.startsWith("/api/analytics/")) {
     if (!userAgent.trim() || isBot) {
@@ -377,6 +388,26 @@ export async function proxy(request: NextRequest, event: NextFetchEvent) {
         new NextResponse(null, { status: 204, headers: { "X-Robots-Tag": "noindex, nofollow" } }),
         request
       );
+    }
+    // The official mobile app authenticates with its own header/secret and is
+    // not expected to carry the web human cookie.
+    const isOfficialApp =
+      request.headers.get(APP_CLIENT_HEADER) === APP_CLIENT_VALUE ||
+      Boolean(APP_SECRET_VALUE && request.headers.get(APP_SECRET_HEADER) === APP_SECRET_VALUE);
+    if (!isOfficialApp) {
+      // This branch runs before the general API checks on purpose: a headless
+      // fleet with a spoofed Chrome UA and no browser Origin/Referer headers
+      // would otherwise slip through the legacy-client compatibility path.
+      const humanOk = await verifyHumanToken(request.cookies.get(HUMAN_COOKIE)?.value);
+      if (!humanOk) {
+        return withCors(
+          NextResponse.json(
+            { error: "Human verification required" },
+            { status: 403, headers: { "Cache-Control": "no-store, max-age=0", "X-Robots-Tag": "noindex, nofollow" } }
+          ),
+          request
+        );
+      }
     }
     const res = NextResponse.next();
     res.headers.set("X-Robots-Tag", "noindex, nofollow");
@@ -416,12 +447,13 @@ export async function proxy(request: NextRequest, event: NextFetchEvent) {
   }
 
   // Require human verification cookie for browser-originated API requests.
-  // Exempts verify/auth/cron/internal/og/webhooks/analytics and official mobile header.
+  // Exempts verify/auth/cron/internal/og/webhooks and the official mobile app.
+  // Analytics is intentionally NOT exempt: a JS-running headless fleet with a
+  // ordinary Chrome UA was writing a session row + page view on every hit.
   if (
     isApi &&
     pathname !== "/api/verify-human" &&
     !isPublicApiException(pathname) &&
-    !pathname.startsWith("/api/analytics/") &&
     request.headers.get(APP_CLIENT_HEADER) !== APP_CLIENT_VALUE &&
     !(APP_SECRET_VALUE && request.headers.get(APP_SECRET_HEADER) === APP_SECRET_VALUE)
   ) {
@@ -501,14 +533,15 @@ export async function proxy(request: NextRequest, event: NextFetchEvent) {
     }
   }
 
-  // Report crawler hits by default; set DISABLE_BOT_HIT_REPORTING=1 to opt out
-  // on deployments where the extra internal function invocation is unwanted.
-  // Sample bot-hit reporting to reduce internal function invocations during bot floods.
-  // Set BOT_HIT_REPORT_SAMPLE_RATE=1 to report every hit, or 0 to disable sampling logic.
-  const botHitSampleRateRaw = Number(process.env.BOT_HIT_REPORT_SAMPLE_RATE ?? "0.1");
+  // Bot-hit reporting is OFF by default: every report is an internal Function
+  // invocation, which is exactly what a bot flood turns into quota burn. The
+  // Vercel Firewall traffic view already shows the blocked UAs at zero cost.
+  // Opt in with BOT_HIT_REPORT_SAMPLE_RATE=0.01..1 only while investigating;
+  // DISABLE_BOT_HIT_REPORTING=1 remains a hard kill switch.
+  const botHitSampleRateRaw = Number(process.env.BOT_HIT_REPORT_SAMPLE_RATE ?? "0");
   const botHitSampleRate = Number.isFinite(botHitSampleRateRaw)
     ? Math.min(1, Math.max(0, botHitSampleRateRaw))
-    : 0.1;
+    : 0;
   if (process.env.DISABLE_BOT_HIT_REPORTING !== "1" && isRead && userAgent && isBot && Math.random() < botHitSampleRate) {
     const report = new URL("/api/internal/bot-hit", request.url);
     const internalSecret = process.env.INTERNAL_API_SECRET || process.env.CRON_SECRET;

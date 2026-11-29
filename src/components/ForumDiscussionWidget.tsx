@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import boxStyles from "./detailBoxes.module.css";
 
@@ -18,13 +18,29 @@ interface ForumThreadSummary {
 
 export default function ForumDiscussionWidget({ animeId, animeTitle, animeImage, className = "" }: ForumDiscussionWidgetProps) {
   const [threads, setThreads] = useState<ForumThreadSummary[]>([]);
+  const [state, setState] = useState<"loading" | "ready" | "error">("loading");
+
+  const load = useCallback(() => {
+    setState("loading");
+    fetch(`/api/forum/threads?animeId=${animeId}&limit=5`)
+      .then((r) => {
+        if (!r.ok) throw new Error("Thread list unavailable");
+        return r.json();
+      })
+      .then((d) => {
+        setThreads(d.threads || []);
+        setState("ready");
+      })
+      .catch(() => setState("error"));
+  }, [animeId]);
 
   useEffect(() => {
-    fetch(`/api/forum/threads?animeId=${animeId}&limit=5`)
-      .then(r => r.json())
-      .then(d => setThreads(d.threads || []))
-      .catch(() => {});
-  }, [animeId]);
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    load();
+    // Returning from "+ New Thread" should show the thread just created.
+    window.addEventListener("focus", load);
+    return () => window.removeEventListener("focus", load);
+  }, [load]);
 
   return (
     <div className={className}>
@@ -35,7 +51,14 @@ export default function ForumDiscussionWidget({ animeId, animeTitle, animeImage,
         Discussion
       </h3>
 
-      {threads.length === 0 ? (
+      {state === "loading" ? (
+        <div className={boxStyles.emptyState}>Loading discussions…</div>
+      ) : state === "error" ? (
+        <div className={boxStyles.emptyState}>
+          Couldn&apos;t load discussions.{" "}
+          <button onClick={load} className={boxStyles.textLink}>Retry</button>
+        </div>
+      ) : threads.length === 0 ? (
         <div className={boxStyles.emptyState}>No discussions yet.</div>
       ) : (
         <div className="space-y-2">

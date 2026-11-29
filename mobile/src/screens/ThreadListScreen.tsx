@@ -18,6 +18,7 @@ import { formatCount, stripMarkdown, timeAgo } from '../utils/helpers';
 import LoadingSpinner from '../components/LoadingSpinner';
 import ErrorView from '../components/ErrorView';
 import FadeInView from '../components/FadeInView';
+import AmbientGlow from '../components/cinematic/AmbientGlow';
 import { SocialAvatar, UserName } from '../components/social/SocialBits';
 
 type SortKey = 'recent' | 'popular' | 'top';
@@ -95,10 +96,12 @@ export default function ThreadListScreen() {
   }
 
   return (
-    <FlatList
+    <View style={{ flex: 1, backgroundColor: themeColors.background }}>
+      <AmbientGlow tint={themeColors.primary || '#22d3ee'} tintAlt="#a855f7" intensity={0.7} />
+      <FlatList
       data={threads}
       keyExtractor={(item) => item.id}
-      style={[styles.container, { backgroundColor: themeColors.background }]}
+      style={[styles.container, { backgroundColor: 'transparent' }]}
       contentContainerStyle={{
         padding: spacing.md,
         paddingBottom: insets.bottom + spacing.xxl,
@@ -196,7 +199,8 @@ export default function ThreadListScreen() {
           <Text style={styles.emptyHint}>Head to the Forum tab to start one.</Text>
         </View>
       }
-    />
+      />
+    </View>
   );
 }
 

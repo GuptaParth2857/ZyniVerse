@@ -37,7 +37,7 @@ interface AnimeReelLink {
   username: string;
 }
 
-const BASE_URL = process.env.NEXT_PUBLIC_BASE_URL || "https://zyverse.in";
+const BASE_URL = process.env.NEXT_PUBLIC_SOCIAL_BASE_URL || "https://zyverse.in";
 
 function buildAnimeJsonLd(anime: MediaAnimeFull) {
   const id = String(anime.id);

@@ -5,7 +5,7 @@ import { prisma } from "@/lib/prisma";
 // served by the CDN instead of re-running these aggregate queries (a remote
 // pooler round-trip is ~750ms, and this used to be 3 queries per view).
 const CACHE_HEADERS = {
-  "Cache-Control": "public, s-maxage=300, stale-while-revalidate=900",
+  "Cache-Control": "public, s-maxage=604800, stale-while-revalidate=2592000",
 };
 
 export async function GET(req: NextRequest, { params }: { params: Promise<{ characterId: string }> }) {

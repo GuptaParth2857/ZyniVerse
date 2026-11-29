@@ -72,8 +72,9 @@ export default function CharacterSearchPage() {
     setPage(next);
   };
 
-  const chip = (current: string, value: string, setter: (v: string) => void) => (
+  const chip = (key: string, current: string, value: string, setter: (v: string) => void) => (
     <button
+      key={key}
       onClick={() => setter(current === value ? "any" : value)}
       className={`rounded-full border px-3 py-1 text-xs font-medium transition-all ${current === value ? "border-[var(--color-cyan)] bg-[var(--color-cyan)]/15 text-[var(--color-cyan)]" : "border-[var(--color-line)] bg-[var(--color-panel)] text-[var(--color-mute)] hover:text-white"}`}
     >
@@ -107,7 +108,7 @@ export default function CharacterSearchPage() {
           <div className="grid gap-4 sm:grid-cols-3">
             <div>
               <p className="mb-1.5 text-[11px] font-semibold uppercase tracking-wider text-[var(--color-mute)]">Gender</p>
-              <div className="flex flex-wrap gap-1.5">{GENDERS.map((g) => chip(gender, g, setGender))}</div>
+              <div className="flex flex-wrap gap-1.5">{GENDERS.map((g) => chip(g, gender, g, setGender))}</div>
             </div>
             <div>
               <p className="mb-1.5 text-[11px] font-semibold uppercase tracking-wider text-[var(--color-mute)]">Age Range</p>
@@ -119,13 +120,13 @@ export default function CharacterSearchPage() {
             </div>
             <div>
               <p className="mb-1.5 text-[11px] font-semibold uppercase tracking-wider text-[var(--color-mute)]">Hair Color</p>
-              <div className="flex flex-wrap gap-1.5">{HAIRS.map((h) => chip(hair, h, setHair))}</div>
+              <div className="flex flex-wrap gap-1.5">{HAIRS.map((h) => chip(h, hair, h, setHair))}</div>
             </div>
           </div>
 
           <div>
             <p className="mb-1.5 text-[11px] font-semibold uppercase tracking-wider text-[var(--color-mute)]">Eye Color</p>
-            <div className="flex flex-wrap gap-1.5">{EYES.map((e) => chip(eye, e, setEye))}</div>
+            <div className="flex flex-wrap gap-1.5">{EYES.map((e) => chip(e, eye, e, setEye))}</div>
           </div>
 
           <p className="text-[10px] text-[var(--color-mute)]">

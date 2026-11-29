@@ -4,7 +4,7 @@ export interface StreamingSource {
   logo: string;
   region: string;
   languages: string[];
-  type: "subscription" | "free" | "ads";
+  type: "subscription" | "free" | "ads" | "listing";
 }
 
 type AnimeEntry = string | string[];

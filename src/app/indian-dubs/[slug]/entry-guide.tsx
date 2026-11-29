@@ -351,10 +351,12 @@ export default function DubEntryGuide({ page }: { page: EntryPage }) {
                       ? "bg-green-500/20 text-green-400"
                       : source.type === "subscription"
                         ? "bg-blue-500/20 text-blue-400"
-                        : "bg-yellow-500/20 text-yellow-400"
+                        : source.type === "listing"
+                          ? "bg-violet-500/20 text-violet-400"
+                          : "bg-yellow-500/20 text-yellow-400"
                   }`}
                 >
-                  {source.type === "free" ? "FREE" : source.type === "subscription" ? "PAID" : "ADS"}
+                  {source.type === "free" ? "FREE" : source.type === "subscription" ? "PAID" : source.type === "listing" ? "LISTING" : "ADS"}
                 </span>
               </a>
             ))}

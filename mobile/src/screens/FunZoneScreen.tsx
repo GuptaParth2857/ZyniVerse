@@ -12,8 +12,11 @@ import {
   Dimensions,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useTabBarMetrics } from '../hooks/useTabBarHeight';
 import { useNavigation } from '@react-navigation/native';
 import { useTheme } from '../hooks/useTheme';
+import { useReducedMotion } from '../hooks/useReducedMotion';
+import AmbientGlow from '../components/cinematic/AmbientGlow';
 import { api } from '../services/api';
 import {
   AnimeOfTheDay,
@@ -157,15 +160,22 @@ const WEB_GROUPS: WebGroup[] = [
 
 function LivePulse({ color }: { color: string }) {
   const pulse = useRef(new Animated.Value(0)).current;
+  const reducedMotion = useReducedMotion();
 
   useEffect(() => {
-    Animated.loop(
+    if (reducedMotion) {
+      pulse.setValue(0);
+      return;
+    }
+    const loop = Animated.loop(
       Animated.sequence([
         Animated.timing(pulse, { toValue: 1, duration: 900, useNativeDriver: true }),
         Animated.timing(pulse, { toValue: 0, duration: 900, useNativeDriver: true }),
       ])
-    ).start();
-  }, [pulse]);
+    );
+    loop.start();
+    return () => loop.stop();
+  }, [pulse, reducedMotion]);
 
   const opacity = pulse.interpolate({ inputRange: [0, 1], outputRange: [0.35, 1] });
   const scale = pulse.interpolate({ inputRange: [0, 1], outputRange: [1, 1.6] });
@@ -175,6 +185,7 @@ function LivePulse({ color }: { color: string }) {
 
 export default function FunZoneScreen() {
   const insets = useSafeAreaInsets();
+  const { tabBarHeight } = useTabBarMetrics();
   const navigation = useNavigation<any>();
   const { colors, isLaunch, isChristmas } = useTheme();
   const tint = isLaunch ? '#22d3ee' : isChristmas ? '#7dd3fc' : colors.primary;
@@ -216,9 +227,10 @@ export default function FunZoneScreen() {
 
   return (
     <View style={{ flex: 1, backgroundColor: colors.background }}>
+      <AmbientGlow tint={tint} tintAlt="#f472b6" intensity={0.85} />
       <ScrollView
         showsVerticalScrollIndicator={false}
-        contentContainerStyle={{ paddingBottom: spacing.xxl }}
+        contentContainerStyle={{ paddingBottom: tabBarHeight + 16 }}
         refreshControl={
           <RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={tint} />
         }
@@ -495,7 +507,7 @@ export default function FunZoneScreen() {
                     {n.title}
                   </Text>
                   <Text style={[styles.newsMeta, { color: colors.textMuted }]} numberOfLines={1}>
-                    {n.source} · {timeAgo(n.publishedAt)}
+                    {timeAgo(n.publishedAt)}
                   </Text>
                 </View>
               </PressableScale>

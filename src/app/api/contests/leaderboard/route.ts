@@ -4,7 +4,7 @@ import { NextResponse } from "next/server";
 // Standings shift slowly (only when votes land), so a short shared cache keeps
 // the leaderboard off the database for most views.
 const CACHE_HEADERS = {
-  "Cache-Control": "public, s-maxage=120, stale-while-revalidate=600",
+  "Cache-Control": "public, s-maxage=604800, stale-while-revalidate=2592000",
 };
 
 export async function GET() {

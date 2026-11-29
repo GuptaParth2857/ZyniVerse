@@ -11,8 +11,10 @@ import {
   ActivityIndicator,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useTabBarMetrics } from '../hooks/useTabBarHeight';
 import { useNavigation } from '@react-navigation/native';
 import { useTheme } from '../hooks/useTheme';
+import AmbientGlow from '../components/cinematic/AmbientGlow';
 import { formatAirDate } from '../utils/helpers';
 import LoadingSpinner from '../components/LoadingSpinner';
 import ErrorView from '../components/ErrorView';
@@ -67,6 +69,7 @@ function formatTime(iso: string): string {
 
 export default function ScheduleScreen() {
   const insets = useSafeAreaInsets();
+  const { tabBarHeight } = useTabBarMetrics();
   const navigation = useNavigation<any>();
   const { colors, isLaunch } = useTheme();
 
@@ -148,6 +151,7 @@ export default function ScheduleScreen() {
 
   return (
     <View style={[styles.container, { backgroundColor: colors.background, paddingTop: insets.top }]}>
+      <AmbientGlow tint={primaryColor} tintAlt="#60a5fa" intensity={0.8} />
       {/* Top Banner Header */}
       <View style={[styles.header, { backgroundColor: colors.surface, borderBottomColor: colors.border }]}>
         <View style={styles.headerTitleRow}>
@@ -236,7 +240,7 @@ export default function ScheduleScreen() {
       </View>
 
       <ScrollView
-        contentContainerStyle={{ paddingBottom: insets.bottom + 90, paddingTop: 12 }}
+        contentContainerStyle={{ paddingBottom: tabBarHeight + 16, paddingTop: 12 }}
         refreshControl={
           <RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={primaryColor} />
         }
@@ -285,11 +289,6 @@ export default function ScheduleScreen() {
               </PressableScale>
             ))}
           </ScrollView>
-        </FadeInView>
-
-        {/* Adsterra Sponsored Ad */}
-        <FadeInView delay={110}>
-          <AdBanner placement="schedule-header" />
         </FadeInView>
 
         {/* Schedule Items List */}
@@ -388,6 +387,11 @@ export default function ScheduleScreen() {
             );
           })
         )}
+
+        {/* Adsterra Sponsored Ad — at the bottom, not above the schedule. */}
+        <FadeInView delay={110}>
+          <AdBanner placement="schedule-header" />
+        </FadeInView>
       </ScrollView>
     </View>
   );

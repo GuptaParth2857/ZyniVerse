@@ -16,6 +16,7 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useNavigation } from '@react-navigation/native';
 import { useTheme } from '../hooks/useTheme';
+import { useReducedMotion } from '../hooks/useReducedMotion';
 import { api, getCurrentUser } from '../services/api';
 import { WallpaperItem } from '../types';
 import ScreenHeader from '../components/ScreenHeader';
@@ -52,6 +53,7 @@ export default function WallpapersScreen() {
   const [liked, setLiked] = useState<Record<string, boolean>>({});
 
   const fade = useRef(new Animated.Value(0)).current;
+  const reducedMotion = useReducedMotion();
 
   const load = useCallback(async (sortKey: SortKey, search: string) => {
     setError(null);
@@ -77,6 +79,10 @@ export default function WallpapersScreen() {
 
   const openPreview = (item: WallpaperItem) => {
     setPreview(item);
+    if (reducedMotion) {
+      fade.setValue(1);
+      return;
+    }
     fade.setValue(0);
     Animated.timing(fade, { toValue: 1, duration: 220, useNativeDriver: true }).start();
   };

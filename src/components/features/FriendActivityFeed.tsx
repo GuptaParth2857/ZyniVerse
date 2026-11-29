@@ -5,6 +5,7 @@ import Link from "next/link";
 import Image from "next/image";
 import { useSession } from "next-auth/react";
 import { fetchJson } from "@/lib/safe-json";
+import { useVerifiedRetry } from "@/lib/useVerifiedRetry";
 
 interface Activity {
   id: string;
@@ -230,6 +231,7 @@ export default function FriendActivityFeed() {
   const [error, setError] = useState<string | null>(null);
   const [scope, setScope] = useState<"following" | "global">("global");
   const [reason, setReason] = useState<ActivityResponse["reason"] | null>(null);
+  const verifiedAt = useVerifiedRetry();
 
   const load = useCallback(() => {
     const following = !!session?.user?.id;
@@ -248,7 +250,7 @@ export default function FriendActivityFeed() {
       .finally(() => setLoading(false));
   }, [session]);
 
-  useEffect(() => { load(); }, [load]);
+  useEffect(() => { load(); }, [load, verifiedAt]);
 
   const retry = () => {
     setLoading(true);

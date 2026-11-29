@@ -1,13 +1,21 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Alert, Animated, Linking, Text, TouchableOpacity, View } from 'react-native';
+import { Alert, Animated, Text, TouchableOpacity, View } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import { NavigationContainer } from '@react-navigation/native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
-import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
+import { SafeAreaProvider } from 'react-native-safe-area-context';
+import { useTabBarMetrics } from './src/hooks/useTabBarHeight';
 import AppNavigator from './src/navigation/AppNavigator';
 import { navigationRef } from './src/navigation/navigationRef';
 import { ThemeProvider, useAppTheme } from './src/theme/ThemeContext';
+import { useReducedMotion } from './src/hooks/useReducedMotion';
 import AdInterstitial from './src/components/AdInterstitial';
+import SupportAd from './src/components/SupportAd';
+import {
+  handleIncomingDeepLink,
+  readInitialDeepLink,
+  subscribeToDeepLinks,
+} from './src/services/deepLinks';
 import {
   autoPrepareUpdate,
   getReadyUpdate,
@@ -17,10 +25,12 @@ import {
   shouldPromptUpdate,
   UpdateRelease,
 } from './src/services/updater';
+import { startReviewPromptSession } from './src/services/reviewPrompt';
 
 function RootNavigator() {
   const { navTheme, mode, colors } = useAppTheme();
-  const insets = useSafeAreaInsets();
+  const { tabBarHeight } = useTabBarMetrics();
+  const reducedMotion = useReducedMotion();
 
   // When the theme changes, flash the new background colour once so the
   // switch is unmistakable even on screens that keep static styles.
@@ -32,9 +42,27 @@ function RootNavigator() {
       first.current = false;
       return;
     }
+    if (reducedMotion) {
+      flash.setValue(0);
+      return;
+    }
     flash.setValue(1);
     Animated.timing(flash, { toValue: 0, duration: 520, useNativeDriver: true }).start();
-  }, [mode, flash]);
+  }, [mode, flash, reducedMotion]);
+
+  // Native links queue until the splash has handed over to the main tabs.
+  useEffect(() => {
+    const unsubscribe = subscribeToDeepLinks((url) => handleIncomingDeepLink(url));
+    void readInitialDeepLink().then((url) => {
+      if (url) handleIncomingDeepLink(url);
+    });
+    return unsubscribe;
+  }, []);
+
+  // Review ask: one gentle nudge after ~1 minute of real use in each app open.
+  // "Not now" rests until the next cold start; Rate / Already reviewed is
+  // remembered permanently and opens the published Uptodown listing.
+  useEffect(() => startReviewPromptSession(), []);
 
   // In-app APK updater. Launch never blocks on the network: the check runs a
   // few seconds after the UI is interactive, downloads quietly from GitHub
@@ -64,12 +92,16 @@ function RootNavigator() {
   }, []);
 
   useEffect(() => {
+    if (reducedMotion) {
+      bannerAnim.setValue(bannerVisible ? 1 : 0);
+      return;
+    }
     Animated.timing(bannerAnim, {
       toValue: bannerVisible ? 1 : 0,
       duration: 260,
       useNativeDriver: true,
     }).start();
-  }, [bannerVisible, bannerAnim]);
+  }, [bannerVisible, bannerAnim, reducedMotion]);
 
   const install = async () => {
     const ready = await getReadyUpdate(release);
@@ -112,7 +144,9 @@ function RootNavigator() {
         }}
       />
       <StatusBar style={mode === 'light' ? 'dark' : 'light'} />
+      {/* Automatic frequency-capped ad + user-initiated support ad. */}
       <AdInterstitial />
+      <SupportAd />
 
       {release && (
         <Animated.View
@@ -121,7 +155,7 @@ function RootNavigator() {
             position: 'absolute',
             left: 14,
             right: 14,
-            bottom: insets.bottom + 16,
+            bottom: tabBarHeight + 12,
             borderRadius: 18,
             borderWidth: 1,
             borderColor: colors.border,

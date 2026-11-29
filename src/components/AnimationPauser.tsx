@@ -38,16 +38,31 @@ const HEAVY_MOTION_SELECTOR = [
   "[class*='scanline']",
   "[class*='particle']",
   "[class*='animate-']",
+  "[class*='neon']",
+  "[class*='rgb']",
+  "[class*='cookie']",
+  "[class*='zft']",
+  "[class*='logo']",
 ].join(",");
 
-const IDLE_MS = 6000;
-const SCAN_TIMEOUT_MS = 1800;
+const DEFAULT_IDLE_MS = 6000;
+const DEFAULT_SCAN_TIMEOUT_MS = 1800;
 
 export default function AnimationPauser() {
   useEffect(() => {
     if (typeof window === "undefined") return;
     if (window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) return;
     if (document.visibilityState === "hidden") return;
+
+    // Touch devices are the low-end target: sleep decorative motion sooner and
+    // find off-screen animation owners faster, without changing what is drawn.
+    // Viewport width is the fallback because some mobile emulators report a fine
+    // pointer even at phone widths.
+    const coarsePointer = window.matchMedia?.("(pointer: coarse)").matches ?? false;
+    const compactViewport = window.innerWidth <= 640;
+    const lowEndMobile = coarsePointer || compactViewport;
+    const IDLE_MS = lowEndMobile ? 2200 : DEFAULT_IDLE_MS;
+    const SCAN_TIMEOUT_MS = lowEndMobile ? 700 : DEFAULT_SCAN_TIMEOUT_MS;
 
     const animations = new Map<Element, Animation[]>();
     const visibleState = new WeakMap<Element, boolean>();

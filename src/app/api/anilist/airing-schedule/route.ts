@@ -10,11 +10,11 @@ export async function GET(req: Request) {
   const to = Number(url.searchParams.get("to")) || 0;
   if (!from || !to) {
     return Response.json([], {
-      headers: { "Cache-Control": "public, s-maxage=300, stale-while-revalidate=600" },
+      headers: { "Cache-Control": "public, s-maxage=604800, stale-while-revalidate=2592000" },
     });
   }
   const data = await getAiringSchedule(from, to);
   return Response.json(data, {
-    headers: { "Cache-Control": "public, s-maxage=300, stale-while-revalidate=600" },
+    headers: { "Cache-Control": "public, s-maxage=604800, stale-while-revalidate=2592000" },
   });
 }

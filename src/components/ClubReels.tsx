@@ -65,20 +65,34 @@ export default function ClubReels({
         body: JSON.stringify({ fileName: file.name, fileType: file.type, fileSize: file.size }),
       });
       const presign = (await parseJsonOrThrow(res)) as {
+        mode?: "r2" | "supabase";
         uploadId?: string;
         path: string;
-        token: string;
+        token?: string;
+        signedUrl?: string;
         error?: string;
       };
       if (!res.ok) throw new Error(presign.error || "Failed to start upload");
       if (!presign.uploadId) throw new Error("Upload session missing");
 
-      const supabase = getSupabase();
-      const { error: uploadError } = await supabase.storage
-        .from("reels")
-        .uploadToSignedUrl(presign.path, presign.token, file);
-
-      if (uploadError) throw new Error(uploadError.message || "Upload failed");
+      if (presign.mode === "r2") {
+        // R2-first: never touch Supabase Storage when the cheaper bucket is
+        // configured. The server verify step promotes the same temp key.
+        if (!presign.signedUrl) throw new Error("Upload URL missing");
+        const put = await fetch(presign.signedUrl, {
+          method: "PUT",
+          headers: { "Content-Type": file.type },
+          body: file,
+        });
+        if (!put.ok) throw new Error(`Upload failed (${put.status})`);
+      } else {
+        if (!presign.token) throw new Error("Upload token missing");
+        const supabase = getSupabase();
+        const { error: uploadError } = await supabase.storage
+          .from("reels")
+          .uploadToSignedUrl(presign.path, presign.token, file);
+        if (uploadError) throw new Error(uploadError.message || "Upload failed");
+      }
 
       const verifyRes = await fetch("/api/upload/reel/verify", {
         method: "POST",

@@ -1,5 +1,4 @@
 import { NextResponse } from "next/server";
-import { withPublicCache } from "@/lib/api-cache";
 export const dynamic = "force-dynamic";
 
 const ANITALY_BASE = "https://anitally.in/api";
@@ -7,6 +6,9 @@ const ANIDUB_BASE = "https://api.anidub.moe/v1/anime";
 const ANIMEDUBHINDI_API = "https://www.animedubhindi.link/wp-json/wp/v2/posts";
 const MYDUBLIST_BASE =
   "https://raw.githubusercontent.com/Joelis57/MyDubList/main/dubs/confidence";
+
+// Availability changes often enough that a week-old answer is misleading.
+const UPSTREAM_REVALIDATE = 6 * 60 * 60;
 
 /** BCP-47 codes used by anidub.moe → labels shown in the UI. */
 const DUB_LANGUAGE_CODES: Record<string, string> = {
@@ -68,6 +70,10 @@ function normalizeTitle(title: string): string {
     .replace(/\s+/g, " ");
 }
 
+/** A post announcing a dub is not evidence that the dub exists. */
+const NOT_AVAILABLE_PATTERN =
+  /\b(coming\s+soon|coming\s+this|upcoming|announced|announcement|in\s+production|planned|pre(order|miere)?|release\s+date|expected|预告)\b/i;
+
 /** "2nd Season" and "Season 2" both resolve to 2 so seasons don't cross-match. */
 function seasonNumber(title: string): number | null {
   const normalized = normalizeTitle(title);
@@ -82,7 +88,11 @@ function titlesMatch(candidate: string, postTitle: string): boolean {
   const haystack = normalizeTitle(postTitle);
   // Short/ambiguous titles ("86", "Hyouka") would match too much on this index.
   if (needle.length < 6) return false;
-  if (!haystack.includes(needle)) return false;
+
+  // Whole-phrase match with token boundaries: "Show Name" must not match
+  // "Show Name 2", "Show Name Movie" or an unrelated longer title.
+  const escaped = needle.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  if (!new RegExp(`(?:^|[^a-z0-9])${escaped}(?:$|[^a-z0-9])`).test(haystack)) return false;
 
   const candidateSeason = seasonNumber(candidate);
   const postSeason = seasonNumber(postTitle);
@@ -101,7 +111,7 @@ async function loadMyDubListIds(
       `${MYDUBLIST_BASE}/${confidence}/dubbed_${language}.json`,
       {
         signal: AbortSignal.timeout(8000),
-        next: { revalidate: 86400 },
+        next: { revalidate: UPSTREAM_REVALIDATE },
       },
     );
     if (!res.ok) return new Set<number>();
@@ -131,7 +141,7 @@ async function loadAnidubDubs(anilistId: number | null): Promise<AnidubDub[]> {
   try {
     const res = await fetch(`${ANIDUB_BASE}/${anilistId}`, {
       signal: AbortSignal.timeout(8000),
-      next: { revalidate: 3600 },
+      next: { revalidate: UPSTREAM_REVALIDATE },
     });
     if (!res.ok) return [];
     const data = (await res.json()) as { dubs?: AnidubDub[] };
@@ -156,7 +166,7 @@ async function loadAnimedubhindiDubs(titles: string[]): Promise<Set<string>> {
       const res = await fetch(url, {
         signal: AbortSignal.timeout(8000),
         headers: { Accept: "application/json" },
-        next: { revalidate: 86400 },
+        next: { revalidate: UPSTREAM_REVALIDATE },
       });
       if (!res.ok) return [] as WpPost[];
       return (await res.json()) as WpPost[];
@@ -169,6 +179,7 @@ async function loadAnimedubhindiDubs(titles: string[]): Promise<Set<string>> {
       const rendered = post.title?.rendered;
       if (!rendered) continue;
       const decoded = decodeHtml(rendered);
+      if (NOT_AVAILABLE_PATTERN.test(decoded)) continue;
       if (!titles.some((candidate) => titlesMatch(candidate, decoded))) continue;
       for (const { label, pattern } of SITE_LANGUAGE_PATTERNS) {
         if (pattern.test(decoded)) found.add(label);
@@ -232,20 +243,37 @@ async function GET_inner(request: Request) {
     const regionalComingSoon = (match?.coming_soon_languages ?? "")
       .split(",")
       .map((lang) => lang.trim())
-      .filter(Boolean);
+      .filter(Boolean)
+      // Upstream sometimes stores BCP-47 codes instead of display labels.
+      .map((lang) => DUB_LANGUAGE_CODES[lang.toLowerCase()] ?? lang);
 
-    const hasEnglish = myDubListEnglish || verifiedByAnidub.has("English") || siteDubs.has("English");
+    // Pending is authoritative: if any source says a dub is announced or in
+    // production, never present it as available. Previously `has_hindi` etc.
+    // overrode coming_soon_languages and line 263 then hid the pending label.
+    const pendingLabels = [...productionByAnidub, ...regionalComingSoon];
+    const isPending = (label: string) =>
+      pendingLabels.some((lang) => lang.toLowerCase() === label.toLowerCase());
+
+    const hasEnglish =
+      (myDubListEnglish || verifiedByAnidub.has("English") || siteDubs.has("English")) &&
+      !isPending("English");
     const hasHindi =
-      myDubListHindi ||
-      verifiedByAnidub.has("Hindi") ||
-      siteDubs.has("Hindi") ||
-      match?.has_hindi === true;
+      (myDubListHindi ||
+        verifiedByAnidub.has("Hindi") ||
+        siteDubs.has("Hindi") ||
+        match?.has_hindi === true) &&
+      !isPending("Hindi");
     const hasTamil =
-      verifiedByAnidub.has("Tamil") || siteDubs.has("Tamil") || match?.has_tamil === true;
+      (verifiedByAnidub.has("Tamil") || siteDubs.has("Tamil") || match?.has_tamil === true) &&
+      !isPending("Tamil");
     const hasTelugu =
-      verifiedByAnidub.has("Telugu") || siteDubs.has("Telugu") || match?.has_telugu === true;
-    const hasMalayalam = verifiedByAnidub.has("Malayalam") || siteDubs.has("Malayalam");
-    const hasBengali = verifiedByAnidub.has("Bengali") || siteDubs.has("Bengali");
+      (verifiedByAnidub.has("Telugu") || siteDubs.has("Telugu") || match?.has_telugu === true) &&
+      !isPending("Telugu");
+    const hasMalayalam =
+      (verifiedByAnidub.has("Malayalam") || siteDubs.has("Malayalam")) &&
+      !isPending("Malayalam");
+    const hasBengali =
+      (verifiedByAnidub.has("Bengali") || siteDubs.has("Bengali")) && !isPending("Bengali");
 
     const available: string[] = [];
     if (hasEnglish) available.push("English");
@@ -255,12 +283,8 @@ async function GET_inner(request: Request) {
     if (hasMalayalam) available.push("Malayalam");
     if (hasBengali) available.push("Bengali");
 
-    // "Coming soon"/"in production" is never shown as an available dub chip.
-    const pendingLabels = [...productionByAnidub, ...regionalComingSoon];
     const comingSoonLanguages = pendingLabels.filter(
-      (lang, index) =>
-        pendingLabels.indexOf(lang) === index &&
-        !available.some((a) => a.toLowerCase() === lang.toLowerCase()),
+      (lang, index) => pendingLabels.indexOf(lang) === index,
     );
 
     return NextResponse.json({
@@ -284,5 +308,14 @@ async function GET_inner(request: Request) {
 
 export async function GET(...args: Parameters<typeof GET_inner>) {
   const res = await GET_inner(...args);
-  return withPublicCache(res);
+  // Dub availability changes quickly; a week at the edge would replay wrong
+  // "available" chips long after an upstream source corrects itself.
+  if (res.status < 400) {
+    try {
+      res.headers.set("Cache-Control", "public, s-maxage=600, stale-while-revalidate=1800");
+    } catch {
+      // Immutable headers — the route's own caching stays in force.
+    }
+  }
+  return res;
 }

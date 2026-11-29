@@ -11,6 +11,6 @@ export async function GET(req: NextRequest) {
   const perPage = Math.min(Number(url.searchParams.get("perPage")) || 50, 50);
   const data = await getUpcomingPage(page, perPage);
   return Response.json(data, {
-    headers: { "Cache-Control": "public, s-maxage=300, stale-while-revalidate=600" },
+    headers: { "Cache-Control": "public, s-maxage=604800, stale-while-revalidate=2592000" },
   });
 }

@@ -18,6 +18,7 @@ import { WebView } from 'react-native-webview';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useNavigation } from '@react-navigation/native';
 import { useTheme } from '../hooks/useTheme';
+import { useReducedMotion } from '../hooks/useReducedMotion';
 import { api, WEB_HOST } from '../services/api';
 import { DiscordLogo, GitHubLogo, GoogleLogo } from '../components/SocialIcons';
 
@@ -42,9 +43,14 @@ function Orb({
   delay: number;
 }) {
   const t = useRef(new Animated.Value(0)).current;
+  const reducedMotion = useReducedMotion();
 
   useEffect(() => {
-    Animated.loop(
+    if (reducedMotion) {
+      t.setValue(0);
+      return;
+    }
+    const loop = Animated.loop(
       Animated.sequence([
         Animated.delay(delay),
         Animated.timing(t, {
@@ -60,8 +66,10 @@ function Orb({
           useNativeDriver: true,
         }),
       ])
-    ).start();
-  }, [t, duration, delay]);
+    );
+    loop.start();
+    return () => loop.stop();
+  }, [delay, duration, reducedMotion, t]);
 
   return (
     <Animated.View
@@ -97,6 +105,9 @@ export default function LoginScreen() {
   const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [verificationEmail, setVerificationEmail] = useState<string | null>(null);
+  const [resending, setResending] = useState(false);
+  const [notice, setNotice] = useState<string | null>(null);
 
   // Social sign-in stays inside the app: the provider page loads in a WebView
   // and the website hands the finished session back through postMessage.
@@ -110,8 +121,16 @@ export default function LoginScreen() {
   const formAnim = useRef(new Animated.Value(0)).current;
   const logoPulse = useRef(new Animated.Value(1)).current;
   const logoSpin = useRef(new Animated.Value(0)).current;
+  const reducedMotion = useReducedMotion();
 
   useEffect(() => {
+    if (reducedMotion) {
+      brandAnim.setValue(1);
+      formAnim.setValue(1);
+      logoPulse.setValue(1);
+      logoSpin.setValue(0);
+      return;
+    }
     Animated.stagger(110, [
       Animated.timing(brandAnim, {
         toValue: 1,
@@ -127,22 +146,25 @@ export default function LoginScreen() {
       }),
     ]).start();
 
-    Animated.loop(
-      Animated.sequence([
-        Animated.timing(logoPulse, { toValue: 1.06, duration: 1600, useNativeDriver: true }),
-        Animated.timing(logoPulse, { toValue: 1, duration: 1600, useNativeDriver: true }),
-      ])
-    ).start();
-
-    Animated.loop(
-      Animated.timing(logoSpin, {
-        toValue: 1,
-        duration: 9000,
-        easing: Easing.linear,
-        useNativeDriver: true,
-      })
-    ).start();
-  }, [brandAnim, formAnim, logoPulse, logoSpin]);
+    const loops = [
+      Animated.loop(
+        Animated.sequence([
+          Animated.timing(logoPulse, { toValue: 1.06, duration: 1600, useNativeDriver: true }),
+          Animated.timing(logoPulse, { toValue: 1, duration: 1600, useNativeDriver: true }),
+        ])
+      ),
+      Animated.loop(
+        Animated.timing(logoSpin, {
+          toValue: 1,
+          duration: 9000,
+          easing: Easing.linear,
+          useNativeDriver: true,
+        })
+      ),
+    ];
+    loops.forEach((loop) => loop.start());
+    return () => loops.forEach((loop) => loop.stop());
+  }, [brandAnim, formAnim, logoPulse, logoSpin, reducedMotion]);
 
   useEffect(() => {
     let alive = true;
@@ -157,9 +179,12 @@ export default function LoginScreen() {
     };
   }, []);
 
+  // Signup enforces the server's 8-character minimum; login must still allow
+  // older 6-7 character accounts that web sign-in accepts.
+  const passwordOk = mode === 'signup' ? password.length >= 8 : password.length > 0;
   const canSubmit =
     email.trim().length > 0 &&
-    password.length >= 6 &&
+    passwordOk &&
     (mode === 'login' || username.trim().length >= 3);
 
   /**
@@ -171,15 +196,21 @@ export default function LoginScreen() {
     if (!canSubmit || loading) return;
     setLoading(true);
     setError(null);
+    setNotice(null);
+    setOauthError(null);
     try {
       if (mode === 'login') {
         await api.auth.login(email.trim(), password, mfaRequired ? totp.trim() : undefined);
         setMfaRequired(false);
         setTotp('');
-      } else {
-        await api.auth.register(email.trim(), username.trim(), password);
+        navigation.goBack();
+        return;
       }
-      navigation.goBack();
+      const pending = await api.auth.register(email.trim(), username.trim(), password);
+      setVerificationEmail(pending.email);
+      setMode('login');
+      setPassword('');
+      setNotice(`We sent a verification link to ${pending.email}. Verify it, then sign in.`);
     } catch (e: any) {
       if (e?.mfaRequired) {
         setMfaRequired(true);
@@ -188,6 +219,21 @@ export default function LoginScreen() {
       setError(e?.message || 'Invalid email or password. Please try again.');
     } finally {
       setLoading(false);
+    }
+  };
+
+  const resend = async () => {
+    if (!verificationEmail || resending) return;
+    setResending(true);
+    setError(null);
+    setNotice(null);
+    try {
+      await api.auth.resendVerification(verificationEmail);
+      setNotice('Verification email sent again. Check your inbox.');
+    } catch (e: any) {
+      setError(e?.message || 'Could not resend the verification email. Please try again.');
+    } finally {
+      setResending(false);
     }
   };
 
@@ -250,7 +296,8 @@ export default function LoginScreen() {
         if (!user) throw new Error('Could not verify the social sign-in. Please try again.');
         navigation.goBack();
       } catch (e: any) {
-        setError(e?.message || 'Could not finish social sign-in. Please try again.');
+        setOauthError(e?.message || 'Could not finish social sign-in. Please try again.');
+        setError(null);
       }
     },
     [navigation]
@@ -339,11 +386,54 @@ export default function LoginScreen() {
             {mode === 'login' ? 'Welcome back' : 'Create your account'}
           </Text>
           <Text style={[styles.cardSubheading, { color: colors.textMuted }]}>
-            {mode === 'login'
-              ? 'Sign in to sync your lists, dubs, forum posts and tournaments.'
-              : 'Join the community — track anime, dubs, reels and events.'}
+            {verificationEmail
+              ? 'One last step before you can sign in.'
+              : mode === 'login'
+                ? 'Sign in to sync your lists, dubs, forum posts and tournaments.'
+                : 'Join the community — track anime, dubs, reels and events.'}
           </Text>
 
+          {verificationEmail ? (
+            <View style={styles.verificationBlock}>
+              <Text style={[styles.verificationEmoji]}>📬</Text>
+              <Text style={[styles.verificationTitle, { color: colors.text }]}>Check your inbox</Text>
+              <Text style={[styles.verificationBody, { color: colors.textMuted }]}>
+                We sent a verification link to {verificationEmail}. Open it, then come back and sign in.
+              </Text>
+              <TouchableOpacity
+                style={[styles.submitButton, { backgroundColor: primaryAccent, shadowColor: primaryAccent }]}
+                onPress={resend}
+                disabled={resending}
+                activeOpacity={0.85}
+              >
+                {resending ? (
+                  <ActivityIndicator color="#08090f" size="small" />
+                ) : (
+                  <Text style={[styles.submitButtonText, { color: '#08090f' }]}>Resend email</Text>
+                )}
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={styles.modeSwitch}
+                onPress={() => {
+                  setVerificationEmail(null);
+                  setNotice(null);
+                  setError(null);
+                  setMode('login');
+                }}
+              >
+                <Text style={[styles.modeSwitchText, { color: colors.textMuted }]}>
+                  Already verified? <Text style={[styles.modeSwitchLink, { color: primaryAccent }]}>Sign In</Text>
+                </Text>
+              </TouchableOpacity>
+              {notice ? <Text style={[styles.noticeText, { color: colors.textMuted }]}>{notice}</Text> : null}
+              {error ? (
+                <View style={styles.errorBox}>
+                  <Text style={styles.errorText}>⚠️ {error}</Text>
+                </View>
+              ) : null}
+            </View>
+          ) : (
+          <>
           <Animated.View style={formStyle}>
             {mode === 'signup' && (
               <View style={styles.inputWrap}>
@@ -396,7 +486,7 @@ export default function LoginScreen() {
               >
                 <TextInput
                   style={[styles.passwordInput, { color: colors.text }]}
-                  placeholder="Minimum 6 characters"
+                  placeholder={mode === 'signup' ? 'Minimum 8 characters' : 'Your password'}
                   placeholderTextColor={colors.textDim}
                   secureTextEntry={!showPassword}
                   value={password}
@@ -509,6 +599,8 @@ export default function LoginScreen() {
               </View>
               {oauthError && <Text style={styles.errorText}>⚠️ {oauthError}</Text>}
             </View>
+          )}
+          </>
           )}
         </View>
 
@@ -654,6 +746,30 @@ const styles = StyleSheet.create({
   eyeBtn: {
     paddingHorizontal: 14,
     paddingVertical: 12,
+  },
+  verificationBlock: {
+    gap: 10,
+    paddingVertical: 6,
+  },
+  verificationEmoji: {
+    fontSize: 34,
+    textAlign: 'center',
+  },
+  verificationTitle: {
+    fontSize: 18,
+    fontWeight: '900',
+    textAlign: 'center',
+  },
+  verificationBody: {
+    fontSize: 12.5,
+    lineHeight: 19,
+    textAlign: 'center',
+  },
+  noticeText: {
+    fontSize: 12,
+    lineHeight: 18,
+    textAlign: 'center',
+    marginTop: 4,
   },
   errorBox: {
     backgroundColor: '#3b0d0c',

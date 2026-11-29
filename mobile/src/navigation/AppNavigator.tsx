@@ -6,6 +6,7 @@ import AnimeDetailScreen from '../screens/AnimeDetailScreen';
 import FillerGuideScreen from '../screens/FillerGuideScreen';
 import FillerLibraryScreen from '../screens/FillerLibraryScreen';
 import TrackerScreen from '../screens/TrackerScreen';
+import ImportListScreen from '../screens/ImportListScreen';
 import CommunityHubScreen from '../screens/CommunityHubScreen';
 import LocalChatsScreen from '../screens/LocalChatsScreen';
 import BrowseScreen from '../screens/BrowseScreen';
@@ -56,20 +57,25 @@ import StoriesScreen from '../screens/StoriesScreen';
 import WebScreen from '../screens/WebScreen';
 import SplashScreen from '../screens/SplashScreen';
 import { useTheme } from '../hooks/useTheme';
+import { useReducedMotion } from '../hooks/useReducedMotion';
+import { alpha, neon } from '../theme/cinematic';
 
 const Stack = createNativeStackNavigator<RootStackParamList>();
 
 export default function AppNavigator() {
   const { colors } = useTheme();
+  const reducedMotion = useReducedMotion();
   return (
     <Stack.Navigator
       initialRouteName="Splash"
       screenOptions={{
-        headerStyle: { backgroundColor: colors.background },
-        headerTintColor: colors.text,
-        headerTitleStyle: { color: colors.text },
+        headerStyle: { backgroundColor: alpha(colors.background, 0.96) },
+        headerTintColor: colors.primary || neon.cyan,
+        headerTitleStyle: { color: colors.text, fontWeight: '700', fontSize: 16 },
+        headerBackButtonDisplayMode: 'minimal',
         contentStyle: { backgroundColor: colors.background },
-        animation: 'slide_from_right',
+        animation: reducedMotion ? 'none' : 'slide_from_right',
+        animationDuration: reducedMotion ? 0 : 280,
       }}
     >
       <Stack.Screen
@@ -94,6 +100,7 @@ export default function AppNavigator() {
       />
       <Stack.Screen name="FillerLibrary" component={FillerLibraryScreen} options={{ headerShown: false }} />
       <Stack.Screen name="Tracker" component={TrackerScreen} options={{ headerShown: false }} />
+      <Stack.Screen name="ImportList" component={ImportListScreen} options={{ title: 'Import List' }} />
       <Stack.Screen name="CommunityHub" component={CommunityHubScreen} options={{ headerShown: false }} />
       <Stack.Screen name="LocalChats" component={LocalChatsScreen} options={{ headerShown: false }} />
       <Stack.Screen

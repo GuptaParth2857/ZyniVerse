@@ -17,6 +17,8 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useNavigation, useFocusEffect } from '@react-navigation/native';
 import { useTheme } from '../hooks/useTheme';
+import { useReducedMotion } from '../hooks/useReducedMotion';
+import AmbientGlow from '../components/cinematic/AmbientGlow';
 import { api, getCurrentUser } from '../services/api';
 import { User, WatchParty, WatchPartySearchResult } from '../types';
 import ScreenHeader from '../components/ScreenHeader';
@@ -88,8 +90,13 @@ export default function WatchPartyScreen() {
   const [createError, setCreateError] = useState<string | null>(null);
   const searchTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const glow = useRef(new Animated.Value(0)).current;
+  const reducedMotion = useReducedMotion();
 
   useEffect(() => {
+    if (reducedMotion) {
+      glow.setValue(0);
+      return;
+    }
     const loop = Animated.loop(
       Animated.sequence([
         Animated.timing(glow, {
@@ -108,7 +115,7 @@ export default function WatchPartyScreen() {
     );
     loop.start();
     return () => loop.stop();
-  }, [glow]);
+  }, [glow, reducedMotion]);
 
   const load = useCallback(async (isRefresh = false) => {
     try {
@@ -243,6 +250,7 @@ export default function WatchPartyScreen() {
 
   return (
     <View style={{ flex: 1, backgroundColor: colors.background }}>
+      <AmbientGlow tint={tint} tintAlt="#f472b6" intensity={0.8} />
       <ScreenHeader
         title="Watch Party"
         subtitle="Synced episodes, live chat, one room"

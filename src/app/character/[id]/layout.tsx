@@ -8,7 +8,7 @@ const getCharacterCached = cache((id: string) =>
   getCharacter(id, { noStore: true }),
 );
 
-const BASE_URL = process.env.NEXT_PUBLIC_BASE_URL || "https://zyverse.in";
+const BASE_URL = process.env.NEXT_PUBLIC_SOCIAL_BASE_URL || "https://zyverse.in";
 
 interface Props {
   params: Promise<{ id: string }>;

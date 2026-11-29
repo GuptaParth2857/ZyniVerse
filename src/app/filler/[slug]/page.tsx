@@ -5,9 +5,9 @@ import { getFillerData, getFillerDataFromCache, type FillerEpisode, type FillerS
 import { getFillerNotes } from "@/lib/filler-notes";
 import { getDubGuideForFiller, getWatchOrderForFiller } from "@/lib/cross-links";
 
-const BASE_URL = process.env.NEXT_PUBLIC_BASE_URL || "https://zyverse.in";
+const BASE_URL = process.env.NEXT_PUBLIC_SOCIAL_BASE_URL || "https://zyverse.in";
 
-export const revalidate = 86400;
+export const revalidate = 604800; // 7 days - capped to stay inside the ISR write budget
 
 interface Props {
   params: Promise<{ slug: string }>;

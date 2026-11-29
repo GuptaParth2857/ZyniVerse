@@ -144,7 +144,7 @@ for (const j of filtered) {
     const contentType = ["mp4", "webm", "mov"].includes(ext) ? (ext === "webm" ? "video/webm" : ext === "mov" ? "video/quicktime" : "video/mp4") : (ext === "png" ? "image/png" : ext === "webp" ? "image/webp" : "image/jpeg");
     const { error: upErr } = await newClient.storage.from(j.bucket).upload(j.path, blob, {
       contentType,
-      cacheControl: "31536000",
+      cacheControl: "max-age=31536000, immutable",
       upsert: true,
     });
     if (upErr) throw new Error(`upload: ${upErr.message}`);

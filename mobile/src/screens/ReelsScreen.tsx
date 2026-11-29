@@ -23,6 +23,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useNavigation } from '@react-navigation/native';
 import { WebView } from 'react-native-webview';
 import { useTheme } from '../hooks/useTheme';
+import { useReducedMotion } from '../hooks/useReducedMotion';
 import { api } from '../services/api';
 import { Reel } from '../types';
 import PressableScale from '../components/PressableScale';
@@ -72,13 +73,14 @@ function videoHtml(url: string, muted: boolean, poster?: string | null) {
 
 function HeartBurst({ on }: { on: boolean }) {
   const scale = useRef(new Animated.Value(1)).current;
+  const reducedMotion = useReducedMotion();
   useEffect(() => {
-    if (!on) return;
+    if (!on || reducedMotion) return;
     Animated.sequence([
       Animated.spring(scale, { toValue: 1.45, useNativeDriver: true, speed: 40, bounciness: 12 }),
       Animated.spring(scale, { toValue: 1, useNativeDriver: true, speed: 20, bounciness: 6 }),
     ]).start();
-  }, [on, scale]);
+  }, [on, reducedMotion, scale]);
   return (
     <Animated.Text style={{ fontSize: 26, transform: [{ scale }] }}>
       {on ? '❤️' : '🤍'}
@@ -89,12 +91,18 @@ function HeartBurst({ on }: { on: boolean }) {
 function Toast({ text, tint }: { text: string; tint: string }) {
   const opacity = useRef(new Animated.Value(0)).current;
   const translateY = useRef(new Animated.Value(10)).current;
+  const reducedMotion = useReducedMotion();
   useEffect(() => {
+    if (reducedMotion) {
+      opacity.setValue(1);
+      translateY.setValue(0);
+      return;
+    }
     Animated.parallel([
       Animated.timing(opacity, { toValue: 1, duration: 180, useNativeDriver: true }),
       Animated.spring(translateY, { toValue: 0, useNativeDriver: true, tension: 90, friction: 9 }),
     ]).start();
-  }, [opacity, translateY]);
+  }, [opacity, reducedMotion, translateY]);
   return (
     <Animated.View
       pointerEvents="none"
@@ -120,6 +128,7 @@ export default function ReelsScreen() {
   const insets = useSafeAreaInsets();
   const navigation = useNavigation<any>();
   const { colors, isLaunch } = useTheme();
+  const reducedMotion = useReducedMotion();
   const tint = isLaunch ? '#22d3ee' : colors.primary;
   const { height: windowH } = useWindowDimensions();
   const [measuredHeight, setMeasuredHeight] = useState<number>(0);
@@ -302,13 +311,18 @@ export default function ReelsScreen() {
       const liked = likes[reel.id] ?? reel.likedByMe;
       if (!liked) toggleLike(reel);
 
-      // Trigger center heart animation
+      // Trigger center heart animation (skipped for reduce-motion users)
       setShowCenterHeart(true);
       centerHeartAnim.setValue(0);
-      Animated.sequence([
-        Animated.spring(centerHeartAnim, { toValue: 1.2, useNativeDriver: true, speed: 50, bounciness: 14 }),
-        Animated.timing(centerHeartAnim, { toValue: 0, duration: 250, useNativeDriver: true }),
-      ]).start(() => setShowCenterHeart(false));
+      if (reducedMotion) {
+        centerHeartAnim.setValue(1);
+        setShowCenterHeart(false);
+      } else {
+        Animated.sequence([
+          Animated.spring(centerHeartAnim, { toValue: 1.2, useNativeDriver: true, speed: 50, bounciness: 14 }),
+          Animated.timing(centerHeartAnim, { toValue: 0, duration: 250, useNativeDriver: true }),
+        ]).start(() => setShowCenterHeart(false));
+      }
     }
     lastTapRef.current = now;
   };

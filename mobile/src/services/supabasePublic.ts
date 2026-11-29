@@ -13,9 +13,12 @@
  *    project does not add latency to every screen.
  */
 
-const SUPABASE_URL = (process.env.EXPO_PUBLIC_SUPABASE_URL || '').trim().replace(/\/+$/, '');
-const SUPABASE_KEY = (process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY || '').trim();
-const OPT_IN = process.env.EXPO_PUBLIC_DIRECT_PUBLIC_READS === '1';
+// Expo injects EXPO_PUBLIC_* at build time. The cast keeps this module valid even
+// when generated env typings are absent; no credential value is embedded here.
+const publicEnv = process.env as Record<string, string | undefined>;
+const SUPABASE_URL = (publicEnv.EXPO_PUBLIC_SUPABASE_URL || '').trim().replace(/\/+$/, '');
+const SUPABASE_KEY = (publicEnv.EXPO_PUBLIC_SUPABASE_ANON_KEY || '').trim();
+const OPT_IN = publicEnv.EXPO_PUBLIC_DIRECT_PUBLIC_READS === '1';
 
 const VIEW_ALLOWLIST = new Set([
   'public_zv_tournaments',

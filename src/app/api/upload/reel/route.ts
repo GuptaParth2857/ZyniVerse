@@ -82,7 +82,7 @@ export async function POST(req: NextRequest) {
 
     const { error: uploadError } = await supabase.storage
       .from(BUCKET)
-      .upload(path, file, { upsert: false, contentType: validated.mimeType, cacheControl: '31536000' });
+      .upload(path, file, { upsert: false, contentType: validated.mimeType, cacheControl: 'max-age=31536000, immutable' });
 
     if (uploadError) {
       console.error("[/api/upload/reel] Supabase error:", uploadError);
@@ -96,7 +96,7 @@ export async function POST(req: NextRequest) {
       const thumbPath = `${session.user.id}/${timestamp}-thumb.${thumbnailValidation.extension}`;
       const { error: thumbError } = await supabase.storage
         .from(BUCKET)
-        .upload(thumbPath, thumbnail, { upsert: false, contentType: thumbnailValidation.mimeType, cacheControl: '31536000' });
+        .upload(thumbPath, thumbnail, { upsert: false, contentType: thumbnailValidation.mimeType, cacheControl: 'max-age=31536000, immutable' });
       if (!thumbError) {
         const { data: t } = supabase.storage.from(BUCKET).getPublicUrl(thumbPath);
         thumbnailUrl = t.publicUrl;

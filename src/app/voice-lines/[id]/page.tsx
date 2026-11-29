@@ -4,7 +4,7 @@ import VoiceLineCard from "@/components/VoiceLineCard";
 import QuoteDetailPanel from "@/components/QuoteDetailPanel";
 import Link from "next/link";
 
-export const revalidate = 259200;
+export const revalidate = 604800; // 7 days - capped to stay inside the ISR write budget
 
 // Empty array => no build-time prerender, but on-demand ISR at runtime
 // (Next.js only enables it for a dynamic segment when this function exists).
@@ -18,7 +18,7 @@ export async function generateMetadata({
   params: Promise<{ id: string }>;
 }): Promise<Metadata> {
   const { id } = await params;
-  const baseUrl = process.env.NEXT_PUBLIC_BASE_URL || "https://zyverse.in";
+  const baseUrl = process.env.NEXT_PUBLIC_SOCIAL_BASE_URL || "https://zyverse.in";
   const line = getVoiceLine(id);
   if (!line) {
     return { title: "Quote Not Found", description: "Browse iconic anime quotes and voice lines from your favorite characters. Discover memorable moments from popular anime series.", robots: { index: true, follow: true } };

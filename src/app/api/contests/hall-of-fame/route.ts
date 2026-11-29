@@ -4,7 +4,7 @@ import { NextResponse } from "next/server";
 // Public archive. Winners only change once a week (when a contest finalizes),
 // so a 5 minute shared cache costs nothing and keeps the page snappy.
 const CACHE_HEADERS = {
-  "Cache-Control": "public, s-maxage=300, stale-while-revalidate=900",
+  "Cache-Control": "public, s-maxage=604800, stale-while-revalidate=2592000",
 };
 
 export async function GET() {

@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { getTrending, bestTitle } from "@/lib/anilist";
+import { getTrending, englishTitle } from "@/lib/anilist";
 
 // Dynamic, not ISR: build-time prerender would call AniList during
 // `next build`. CDN caching is handled by the manual Cache-Control header.
@@ -33,7 +33,7 @@ export async function GET() {
   }
 
   const anime = pickForDay(trending, day);
-  const title = bestTitle(anime.title);
+  const title = englishTitle(anime.title);
 
   return NextResponse.json({
     day,
@@ -52,7 +52,7 @@ export async function GET() {
     why: `Today's pick is ${title}. Watch this trending anime and see if it matches your mood.`,
   }, {
     headers: {
-      "Cache-Control": "public, s-maxage=86400, stale-while-revalidate=86400",
+      "Cache-Control": "public, s-maxage=604800, stale-while-revalidate=2592000",
     },
   });
 }

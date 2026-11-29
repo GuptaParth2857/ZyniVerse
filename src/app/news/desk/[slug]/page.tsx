@@ -4,10 +4,10 @@ import { notFound } from "next/navigation";
 import { NEWS_DESK, getNewsDeskItem } from "@/lib/news-desk";
 import NativeBannerAd from "@/components/NativeBannerAd";
 
-export const revalidate = 172800;
+export const revalidate = 604800; // 7 days - capped to stay inside the ISR write budget
 export const dynamicParams = false;
 
-const BASE_URL = process.env.NEXT_PUBLIC_BASE_URL || "https://zyverse.in";
+const BASE_URL = process.env.NEXT_PUBLIC_SOCIAL_BASE_URL || "https://zyverse.in";
 
 const CATEGORY_STYLES: Record<string, string> = {
   "Dub Release": "bg-orange-500/15 text-orange-400 border-orange-500/30",

@@ -7,8 +7,19 @@ import { WATCH_GUIDE_IDS } from "@/lib/data/watch-guide-ids";
 import { DUB_PAGE_SLUGS } from "@/lib/dub-page-index";
 import { TOONS_DATABASE } from "@/lib/toons-data";
 import { NEWS_DESK } from "@/lib/news-desk";
+import { CONVENTION_CITY_PAGES } from "@/lib/convention-city-pages";
+import {
+  CONVENTION_LAST_MODIFIED,
+  FILLER_LAST_MODIFIED,
+  WATCH_ORDER_LAST_MODIFIED,
+} from "@/lib/seo-freshness";
 
 const BASE_URL = process.env.NEXT_PUBLIC_BASE_URL || "https://zyverse.in";
+
+// Watch-order, filler and city-guide dates come from `seo-freshness.ts`, the
+// same hand-reviewed anchors used by the visible notes and the JSON-LD. A
+// stable verification date tells Google the 2026 guides are maintained without
+// the old "lastModified = now" lie that caused endless re-crawls.
 
 // Stable freshness anchor for template/detail pages: page content tracks the
 // show's release date, not the sitemap regen cycle. Reporting `now` for every
@@ -25,7 +36,7 @@ function stableLastModified(
 // hitting the DB, AniList, RSS, and Wikipedia. 24-hour refresh keeps it fresh
 // enough while making Bing's discovery reliable (a slow/timing-out sitemap is
 // the #1 reason Bing under-indexes a site).
-export const revalidate = 86400;
+export const revalidate = 604800; // 7 days - capped to stay inside the ISR write budget
 
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const now = new Date();
@@ -33,7 +44,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const staticPages: MetadataRoute.Sitemap = [
     { url: BASE_URL,  changeFrequency: "daily", priority: 1 },
     { url: `${BASE_URL}/about`,  changeFrequency: "monthly", priority: 0.9 },
-    { url: `${BASE_URL}/filler`,  changeFrequency: "daily", priority: 0.9 },
+    { url: `${BASE_URL}/filler`,  changeFrequency: "daily", priority: 0.9, lastModified: FILLER_LAST_MODIFIED },
     { url: `${BASE_URL}/characters`,  changeFrequency: "weekly", priority: 0.9 },
     { url: `${BASE_URL}/manga`,  changeFrequency: "daily", priority: 0.8 },
     { url: `${BASE_URL}/seasonal`,  changeFrequency: "daily", priority: 0.8 },
@@ -284,8 +295,18 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   ];
   const watchOrderPages: MetadataRoute.Sitemap = watchOrderSlugs.map((slug) => ({
     url: `${BASE_URL}/watch-order/${slug}`,
+    lastModified: WATCH_ORDER_LAST_MODIFIED,
     changeFrequency: "monthly" as const,
     priority: 0.7,
+  }));
+
+  // Curated city + year convention guides: fixed build-time URLs, never an
+  // unbounded /conventions/[id] catalog crawl.
+  const conventionCityPages: MetadataRoute.Sitemap = CONVENTION_CITY_PAGES.map((page) => ({
+    url: `${BASE_URL}/conventions/${page.slug}/${page.year}`,
+    lastModified: CONVENTION_LAST_MODIFIED,
+    changeFrequency: "weekly" as const,
+    priority: 0.8,
   }));
 
   // RSS news detail pages (scraped headlines, near-duplicate of the source,
@@ -362,6 +383,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     ...wikiPages,
     ...wikiSeedPages,
     ...watchOrderPages,
+    ...conventionCityPages,
     ...fillerSlugPages,
     ...newsPages,
     ...alternativePages,

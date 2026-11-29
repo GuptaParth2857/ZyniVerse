@@ -15,6 +15,7 @@ import Animated, {
   withSpring,
   withTiming,
 } from 'react-native-reanimated';
+import { useReducedMotion } from '../hooks/useReducedMotion';
 
 export interface AnimatedTabItem<T extends string = string> {
   key: T;
@@ -77,11 +78,16 @@ function TabButton<T extends string>({
   onLayout: (event: LayoutChangeEvent) => void;
 }) {
   const scale = useSharedValue(1);
+  const reducedMotion = useReducedMotion();
   const animatedStyle = useAnimatedStyle(() => ({
     transform: [{ scale: scale.value }],
   }));
 
   const press = (to: number) => {
+    if (reducedMotion) {
+      scale.value = 1;
+      return;
+    }
     scale.value = withSpring(to, { damping: 18, stiffness: 320 });
   };
 
@@ -136,14 +142,22 @@ export default function AnimatedTabBar<T extends string>({
   const translateX = useSharedValue(0);
   const pillWidth = useSharedValue(0);
   const pillHeight = useSharedValue(0);
+  const reducedMotion = useReducedMotion();
 
   useEffect(() => {
     const rect = rects[active];
     if (!rect) return;
-    translateX.value = withSpring(Math.max(0, rect.x), { damping: 22, stiffness: 260 });
+    const x = Math.max(0, rect.x);
+    if (reducedMotion) {
+      translateX.value = x;
+      pillWidth.value = rect.width;
+      pillHeight.value = rect.height;
+      return;
+    }
+    translateX.value = withSpring(x, { damping: 22, stiffness: 260 });
     pillWidth.value = withTiming(rect.width, { duration: 240 });
     pillHeight.value = withTiming(rect.height, { duration: 240 });
-  }, [active, rects, translateX, pillWidth, pillHeight]);
+  }, [active, pillHeight, pillWidth, rects, reducedMotion, translateX]);
 
   const pillStyle = useAnimatedStyle(() => ({
     width: pillWidth.value,

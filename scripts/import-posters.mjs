@@ -153,7 +153,7 @@ async function uploadToStorage(key, buffer, contentType) {
   }
   const { error } = await supabaseAdmin.storage
     .from(BUCKET)
-    .upload(key, buffer, { contentType, cacheControl: "31536000", upsert: false });
+    .upload(key, buffer, { contentType, cacheControl: "max-age=31536000, immutable", upsert: false });
   if (error) throw new Error(`storage upload failed: ${error.message}`);
   return supabaseAdmin.storage.from(BUCKET).getPublicUrl(key).data.publicUrl;
 }

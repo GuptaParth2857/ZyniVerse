@@ -296,13 +296,11 @@ const MAX_RETRIES = 2;
 // time the revalidate window elapses. Those high-cardinality detail queries were
 // the dominant ISR-write driver on Vercel (Hobby limit: 200K/month).
 //
-// List/schedule queries are low-cardinality (a few variable sets), so a short
-// window stays cheap while keeping data fresh. Per-id detail queries are the
-// dominant ISR-write driver, so they get a full week — another 1.5x cut on top
-// of the previous 72h window. The list window is 24h because it is the lowest
-// `next.revalidate` inside most pages, and Next.js drags a route's effective
-// ISR window down to its lowest fetch window.
-const LIST_REVALIDATE = 24 * 60 * 60; // 24h
+// Next.js drags a route's effective ISR window down to its lowest
+// `next.revalidate`, so both list and detail queries now share the same 7d cap.
+// A short list window used to silently turn every page that calls it into a
+// daily ISR write, which is exactly the budget we are trying to protect.
+const LIST_REVALIDATE = 168 * 60 * 60; // 7 days - capped to stay inside the ISR write budget
 const DETAIL_REVALIDATE = 168 * 60 * 60; // 7 days
 
 // Crawler-heavy mirror routes pass `noStore: true` to the per-id helpers below.
@@ -1696,20 +1694,33 @@ export async function getAnimeListFromAniList(username: string) {
   return entries;
 }
 
-export function bestTitle(
-  titleObj:
-    | {
-        english?: string | null;
-        romaji?: string | null;
-        native?: string | null;
-        userPreferred?: string | null;
-      }
-    | null
-    | undefined,
-): string {
+type TitleLike = {
+  english?: string | null;
+  romaji?: string | null;
+  native?: string | null;
+  userPreferred?: string | null;
+};
+
+export function bestTitle(titleObj: TitleLike | null | undefined): string {
   return (
     titleObj?.userPreferred ||
     titleObj?.english ||
+    titleObj?.romaji ||
+    titleObj?.native ||
+    "Untitled"
+  );
+}
+
+/**
+ * AniList's `userPreferred` is romaji for anonymous users, so `bestTitle()`
+ * shows titles like "Ao no Hako Season 2" even when the official English name
+ * "Blue Box Season 2" exists. Use this where a first-time viewer needs to
+ * recognise the show. Falls back safely when no English title was published.
+ */
+export function englishTitle(titleObj: TitleLike | null | undefined): string {
+  return (
+    titleObj?.english ||
+    titleObj?.userPreferred ||
     titleObj?.romaji ||
     titleObj?.native ||
     "Untitled"

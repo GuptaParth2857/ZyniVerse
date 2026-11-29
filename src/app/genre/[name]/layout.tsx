@@ -3,7 +3,7 @@ import type { Metadata } from "next";
 // Next.js only enables on-demand ISR for a dynamic segment when
 // `generateStaticParams` exists (page.tsx here is a Client Component, so the
 // config lives in this layout). Empty array => no build-time prerender.
-export const revalidate = 43200;
+export const revalidate = 604800; // 7 days - capped to stay inside the ISR write budget
 
 export function generateStaticParams() {
   return [];
@@ -19,7 +19,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const title = `${genreName.charAt(0).toUpperCase() + genreName.slice(1)} Anime — Browse by Genre`;
   const desc = `Browse the best ${genreName} anime. Trending, popular, and top-rated ${genreName} anime series and movies on ZyniVerse.`;
 
-  const baseUrl = process.env.NEXT_PUBLIC_BASE_URL || "https://zyverse.in";
+  const baseUrl = process.env.NEXT_PUBLIC_SOCIAL_BASE_URL || "https://zyverse.in";
 
   return {
     title,

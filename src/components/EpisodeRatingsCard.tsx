@@ -18,6 +18,8 @@ interface RatingsResponse {
   ratedCount: number;
   averageScore: number;
   totalReplies: number;
+  /** false when MyAnimeList's markup could not be parsed — not a real zero. */
+  available?: boolean;
 }
 
 interface Props {
@@ -25,6 +27,24 @@ interface Props {
   /** Anime detail pages show the source as plain text, never as an exit link. */
   internalOnly?: boolean;
   className?: string;
+}
+
+// Fixed widths keep the prerendered HTML and the first client render identical.
+// Random widths here produced a hydration mismatch on every page load.
+const SKELETON_WIDTHS = ["82%", "68%", "74%", "90%", "64%", "78%", "56%", "86%"] as const;
+
+function SourceNote({ internalOnly }: { internalOnly: boolean }) {
+  const mal = internalOnly
+    ? "MyAnimeList"
+    : <a href="https://myanimelist.net" target="_blank" rel="noopener noreferrer" className="underline hover:text-[var(--color-cyan)]">MyAnimeList</a>;
+  const filler = internalOnly
+    ? "AniFiller (formerly animefillerlist.com)"
+    : <a href="https://animefillerlist.com" target="_blank" rel="noopener noreferrer" className="underline hover:text-[var(--color-cyan)]">AniFiller (formerly animefillerlist.com)</a>;
+  return (
+    <p className={`mt-2 ${boxStyles.sourceNote}`}>
+      Ratings source: {mal} (1-5 scale). Filler data: {filler}.
+    </p>
+  );
 }
 
 export default function EpisodeRatingsCard({ malId, internalOnly = false, className = "" }: Props) {
@@ -67,9 +87,8 @@ export default function EpisodeRatingsCard({ malId, internalOnly = false, classN
         <div className="animate-pulse space-y-3">
           <div className="h-4 bg-[var(--color-line)] rounded w-1/2" />
           <div className="space-y-2">
-            {Array.from({ length: 8 }).map((_, i) => (
-              // eslint-disable-next-line react-hooks/purity
-              <div key={i} className="h-3 bg-[var(--color-line)] rounded" style={{ width: `${60 + Math.random() * 40}%` }} />
+            {SKELETON_WIDTHS.map((width, i) => (
+              <div key={i} className="h-3 bg-[var(--color-line)] rounded" style={{ width }} />
             ))}
           </div>
         </div>
@@ -77,8 +96,29 @@ export default function EpisodeRatingsCard({ malId, internalOnly = false, classN
     );
   }
 
-  if (error || !data) {
-    return null;
+  // Zero scraped rows used to render as "0.00/5 · 0/0 rated · Best #—".
+  // That is a source failure, not a fact about the anime. Also guard older
+  // cached payloads that predate the explicit `available` flag.
+  const hasRealRatings =
+    data?.available !== false &&
+    !!data &&
+    data.episodes.length > 0 &&
+    Number.isFinite(data.ratedCount) &&
+    data.ratedCount > 0;
+
+  if (error || !data || !hasRealRatings) {
+    return (
+      <div className={`${boxStyles.box} ${className}`}>
+        <h3 className={`font-display text-base font-bold flex items-center gap-2 ${boxStyles.boxTitle}`}>
+          <span className={boxStyles.headingMark} />
+          Episode Ratings
+        </h3>
+        <p className={`${boxStyles.mutedText} mt-3`}>
+          Episode ratings aren&apos;t available for this title right now.
+        </p>
+        <SourceNote internalOnly={internalOnly} />
+      </div>
+    );
   }
 
   const { episodes, ratedCount, averageScore } = data;
@@ -244,9 +284,7 @@ export default function EpisodeRatingsCard({ malId, internalOnly = false, classN
         <span className={boxStyles.legendItem}><span className={`${boxStyles.legendDot} bg-amber-400`} /> F</span>
       </div>
 
-      <p className={`mt-2 ${boxStyles.sourceNote}`}>
-        Ratings source: {internalOnly ? "MyAnimeList" : <a href="https://myanimelist.net" target="_blank" rel="noopener noreferrer" className="underline hover:text-[var(--color-cyan)]">MyAnimeList</a>} (1-5 scale)
-      </p>
+      <SourceNote internalOnly={internalOnly} />
     </div>
   );
 }

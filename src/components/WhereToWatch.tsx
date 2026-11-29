@@ -26,6 +26,9 @@ const PLATFORM_COLORS: Record<string, string> = {
 };
 
 const TYPE_STYLES: Record<string, { label: string; bg: string; text: string }> = {
+  // AniList tells us a platform links to the title, not whether it is a paid
+  // subscription in the visitor's region. Label those cards neutrally.
+  listing: { label: "LISTING", bg: "#8b5cf622", text: "#a78bfa" },
   subscription: { label: "SUB", bg: "#3b82f622", text: "#3b82f6" },
   free: { label: "FREE", bg: "#22c55e22", text: "#22c55e" },
   ads: { label: "ADS", bg: "#f9731622", text: "#f97316" },
@@ -143,14 +146,18 @@ export default function WhereToWatch({
     logo: platform.name,
     region: "Global",
     languages: [],
-    type: "subscription",
+    type: "listing",
   }));
 
   const knownPlatformIds = new Set(exactPlatforms.map(({ platform }) => platform.id));
-  const curatedSources = (title ? getStreamingSources(title) : []).filter((source) => {
-    const platform = getPlatformByName(source.name);
-    return !platform || !knownPlatformIds.has(platform.id);
-  });
+  const curatedSources = (title ? getStreamingSources(title) : [])
+    .filter((source) => {
+      const platform = getPlatformByName(source.name);
+      return !platform || !knownPlatformIds.has(platform.id);
+    })
+    // Curated India links are references, not live regional availability.
+    // Never present them as a verified SUB/FREE subscription.
+    .map((source) => ({ ...source, type: "listing" as const }));
 
   const sources = [...exactSources, ...curatedSources];
   if (sources.length === 0) return null;

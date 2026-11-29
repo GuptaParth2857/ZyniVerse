@@ -8,9 +8,9 @@ import {
 import { DubTitleGrid } from "@/components/hindi-dub/DubTitleCard";
 import NativeBannerAd from "@/components/NativeBannerAd";
 
-export const revalidate = 3600;
+export const revalidate = 604800; // 7 days - capped to stay inside the ISR write budget
 
-const BASE_URL = process.env.NEXT_PUBLIC_BASE_URL || "https://zyverse.in";
+const BASE_URL = process.env.NEXT_PUBLIC_SOCIAL_BASE_URL || "https://zyverse.in";
 
 export async function generateStaticParams() {
   try {

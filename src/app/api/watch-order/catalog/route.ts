@@ -4,7 +4,7 @@ import { getWatchOrderCatalog } from "@/lib/watch-order-catalog";
 // every browser talk to the raw GitHub file directly.
 export const dynamic = "force-dynamic";
 
-const CATALOG_CACHE = "public, s-maxage=21600, stale-while-revalidate=86400";
+const CATALOG_CACHE = "public, s-maxage=604800, stale-while-revalidate=2592000";
 
 export async function GET() {
   try {

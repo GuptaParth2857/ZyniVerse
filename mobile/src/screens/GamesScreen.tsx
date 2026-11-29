@@ -15,6 +15,7 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useNavigation, useRoute } from '@react-navigation/native';
 import { useTheme } from '../hooks/useTheme';
+import { useReducedMotion } from '../hooks/useReducedMotion';
 import { api } from '../services/api';
 import ScreenHeader from '../components/ScreenHeader';
 import FadeInView from '../components/FadeInView';
@@ -68,6 +69,7 @@ export default function GamesScreen() {
   const [peek, setPeek] = useState(false);
 
   const reveal = useRef(new Animated.Value(0)).current;
+  const reducedMotion = useReducedMotion();
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -108,6 +110,10 @@ export default function GamesScreen() {
 
   const doPeek = () => {
     setPeek(true);
+    if (reducedMotion) {
+      reveal.setValue(1);
+      return;
+    }
     Animated.timing(reveal, { toValue: 1, duration: 500, useNativeDriver: true }).start();
   };
 

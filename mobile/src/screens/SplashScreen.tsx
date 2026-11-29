@@ -11,6 +11,8 @@ import {
 } from 'react-native';
 import { useNavigation } from '@react-navigation/native';
 import { useTheme } from '../hooks/useTheme';
+import { useReducedMotion } from '../hooks/useReducedMotion';
+import { flushPendingDeepLink, markSplashComplete } from '../services/deepLinks';
 import appConfig from '../../app.json';
 
 const { width, height } = Dimensions.get('window');
@@ -133,8 +135,13 @@ function Spark({
   colorAlt: string;
 }) {
   const t = useRef(new Animated.Value(0)).current;
+  const reducedMotion = useReducedMotion();
 
   useEffect(() => {
+    if (reducedMotion) {
+      t.setValue(1);
+      return;
+    }
     const loop = Animated.loop(
       Animated.sequence([
         Animated.delay(spark.delay),
@@ -144,7 +151,7 @@ function Spark({
     );
     loop.start();
     return () => loop.stop();
-  }, [t, spark.delay, spark.duration]);
+  }, [t, spark.delay, spark.duration, reducedMotion]);
 
   return (
     <Animated.View
@@ -206,6 +213,7 @@ function Halftone({ opacity, color }: { opacity: Animated.Value; color: string }
 export default function SplashScreen() {
   const navigation = useNavigation<any>();
   const { colors, isLaunch, isChristmas } = useTheme();
+  const reducedMotion = useReducedMotion();
   const accent = isLaunch ? '#22d3ee' : isChristmas ? '#7dd3fc' : '#00ffe0';
   const accentAlt = isLaunch ? '#8b5cf6' : isChristmas ? '#f472b6' : '#ff00e6';
 
@@ -233,6 +241,33 @@ export default function SplashScreen() {
   const progress = useRef(new Animated.Value(0)).current;
 
   useEffect(() => {
+    if (reducedMotion) {
+      exitOpacity.setValue(1);
+      exitScale.setValue(1);
+      slash.setValue(1);
+      flash.setValue(0);
+      burst.setValue(1);
+      logoOpacity.setValue(1);
+      logoScale.setValue(1);
+      logoGlow.setValue(1);
+      glint.setValue(-1);
+      ringOpacity.setValue(0);
+      ringScale.setValue(2.4);
+      letterAnims.forEach((value) => value.setValue(1));
+      episodeTag.setValue(1);
+      subtitleOpacity.setValue(1);
+      subtitleRise.setValue(1);
+      chipsOpacity.setValue(1);
+      halftoneOpacity.setValue(1);
+      progress.setValue(1);
+      const quickTimer = setTimeout(() => {
+        markSplashComplete();
+        navigation.replace('MainTabs');
+        setTimeout(flushPendingDeepLink, 0);
+      }, 180);
+      return () => clearTimeout(quickTimer);
+    }
+
     // 1. Opening slash — two blades cross the frame and leave a white flash.
     Animated.sequence([
       Animated.delay(120),
@@ -329,12 +364,16 @@ export default function SplashScreen() {
       Animated.parallel([
         Animated.timing(exitOpacity, { toValue: 0, duration: 380, useNativeDriver: true }),
         Animated.timing(exitScale, { toValue: 1.06, duration: 380, easing: Easing.in(Easing.quad), useNativeDriver: true }),
-      ]).start(() => navigation.replace('MainTabs'));
+      ]).start(() => {
+        markSplashComplete();
+        navigation.replace('MainTabs');
+        setTimeout(flushPendingDeepLink, 0);
+      });
     }, 3050);
 
     return () => clearTimeout(timer);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [reducedMotion]);
 
   const barWidth = progress.interpolate({ inputRange: [0, 1], outputRange: ['0%', '100%'] });
   const glintX = glint.interpolate({ inputRange: [-1, 1], outputRange: [-190, 190] });

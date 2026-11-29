@@ -11,7 +11,7 @@ export function generateStaticParams() {
   return [];
 }
 
-const BASE_URL = process.env.NEXT_PUBLIC_BASE_URL || "https://zyverse.in";
+const BASE_URL = process.env.NEXT_PUBLIC_SOCIAL_BASE_URL || "https://zyverse.in";
 
 const ANIME_TITLES: Record<number, string> = {
   21: "One Piece", 16498: "Attack on Titan", 1735: "Naruto Shippuden",

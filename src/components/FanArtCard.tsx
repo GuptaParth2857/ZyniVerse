@@ -3,8 +3,9 @@
 import { useState } from "react";
 import Link from "next/link";
 import Image from "next/image";
-import { motion } from "framer-motion";
+import { motion, useReducedMotion } from "framer-motion";
 import { useSession } from "next-auth/react";
+import styles from "./FanArtCard.module.css";
 import { ReportButton } from "@/components/ReportButton";
 import { imgThumb } from "@/lib/img";
 
@@ -59,6 +60,7 @@ export default function FanArtCard({ item, index = 0, liked = false, onLike }: {
 }) {
   const { data: session } = useSession();
   const [imgError, setImgError] = useState(false);
+  const reduceMotion = useReducedMotion();
 
   const type = ART_TYPES[item.artType] || ART_TYPES.digital;
 
@@ -73,16 +75,27 @@ export default function FanArtCard({ item, index = 0, liked = false, onLike }: {
 
   return (
     <motion.div
-      initial={{ opacity: 0, y: 24, scale: 0.98 }}
-      animate={{ opacity: 1, y: 0, scale: 1 }}
-      transition={{ duration: 0.45, delay: (index % 8) * 0.06, ease: CARD_EASE }}
-      whileHover={{ y: -6 }}
+      initial={reduceMotion ? false : { opacity: 0, y: 24, scale: 0.98 }}
+      whileInView={{ opacity: 1, y: 0, scale: 1 }}
+      viewport={{ once: true, amount: 0.15 }}
+      transition={
+        reduceMotion
+          ? { duration: 0 }
+          : { duration: 0.45, delay: (index % 8) * 0.06, ease: CARD_EASE }
+      }
+      whileHover={reduceMotion ? undefined : { y: -6 }}
       className="group"
     >
       <Link href={`/fanart/${item.id}`} className="block h-full">
         <div
-          className="card-glow relative h-full overflow-hidden rounded-2xl border border-[var(--color-line)] bg-[var(--color-panel)]"
-          style={{ "--glow-color": type.color } as React.CSSProperties}
+          className={`${styles.frame} card-glow relative h-full overflow-hidden`}
+          style={
+            {
+              "--glow-color": type.color,
+              "--accent": type.color,
+              "--card-index": Math.min(index, 8),
+            } as React.CSSProperties
+          }
         >
           {/* Image */}
           <div className="relative aspect-[3/4] overflow-hidden bg-[#0a0a14]">
@@ -91,7 +104,7 @@ export default function FanArtCard({ item, index = 0, liked = false, onLike }: {
               alt={item.title}
               fill
               onError={() => setImgError(true)}
-              className={`object-cover transition-transform duration-700 group-hover:scale-110 ${imgError ? "opacity-0" : ""}`}
+              className={`${styles.image} object-cover transition-transform duration-700 group-hover:scale-110 ${imgError ? "opacity-0" : ""}`}
               sizes="(max-width: 640px) 50vw, (max-width: 1024px) 33vw, 25vw"
             />
 
@@ -108,7 +121,7 @@ export default function FanArtCard({ item, index = 0, liked = false, onLike }: {
             <div className="award-sheen" />
 
             {/* Art Type Badge */}
-            <span className="glass-badge absolute left-2.5 top-2.5 flex items-center gap-1" style={{ color: type.color, borderColor: `color-mix(in srgb, ${type.color} 40%, transparent)` }}>
+            <span className={`${styles.badge} glass-badge absolute left-2.5 top-2.5 flex items-center gap-1`} style={{ color: type.color, borderColor: `color-mix(in srgb, ${type.color} 40%, transparent)` }}>
               <span>{type.emoji}</span>
               {type.label}
             </span>
@@ -176,7 +189,7 @@ export default function FanArtCard({ item, index = 0, liked = false, onLike }: {
 
             <div className="mt-auto flex items-center justify-between pt-1.5">
               <div className="flex items-center gap-1.5">
-                <div className="relative flex h-5 w-5 items-center justify-center overflow-hidden rounded-full bg-gradient-to-br from-[var(--color-magenta)] to-[var(--color-cyan)]">
+                <div className={`${styles.avatar} relative flex h-5 w-5 items-center justify-center overflow-hidden rounded-full bg-gradient-to-br from-[var(--color-magenta)] to-[var(--color-cyan)]`}>
                   {item.user.avatar ? (
                     <Image src={item.user.avatar} alt={item.user.username} fill className="object-cover" />
                   ) : (

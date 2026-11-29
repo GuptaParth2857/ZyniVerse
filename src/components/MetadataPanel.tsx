@@ -35,7 +35,7 @@ export default function MetadataPanel({
   }, [mediaId]);
 
   if (loading) return <div className="animate-pulse h-32 bg-white/5 rounded-xl" />;
-  if (!meta) return null;
+  if (!meta) return <p className="text-sm text-white/50">Details are unavailable right now.</p>;
 
   return (
     <div className="space-y-3 text-sm">

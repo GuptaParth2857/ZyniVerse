@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { getToonsWithImages } from "@/lib/toons-images";
 import ToonsBrowseClient from "./client";
 
-export const revalidate = 259200;
+export const revalidate = 604800; // 7 days - capped to stay inside the ISR write budget
 
 export const metadata: Metadata = {
   title: "Indian & International Cartoons — Chhota Bheem, Doraemon, Shin-chan & More",

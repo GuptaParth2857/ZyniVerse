@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import ExtensionLanding from "@/components/ExtensionLanding";
 
-const BASE_URL = process.env.NEXT_PUBLIC_BASE_URL || "https://zyverse.in";
+const BASE_URL = process.env.NEXT_PUBLIC_SOCIAL_BASE_URL || "https://zyverse.in";
 
 export const metadata: Metadata = {
   title: "Chrome Extension — Auto-Track Anime to ZyniVerse",

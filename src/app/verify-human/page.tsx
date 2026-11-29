@@ -2,6 +2,7 @@
 
 import { Suspense, useEffect, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
+import { markHumanVerified } from "@/lib/safe-json";
 
 async function sha256Hex(input: string): Promise<string> {
   const enc = new TextEncoder();
@@ -44,6 +45,7 @@ function VerifyHumanInner() {
         body: JSON.stringify({ answer }),
       });
       if (!res.ok) throw new Error("Verification failed");
+      markHumanVerified();
       const target = next.startsWith("/") && !next.startsWith("//") ? next : "/";
       router.replace(target);
       router.refresh();

@@ -23,25 +23,23 @@ export default async function FillerEmbedPage({
   const _title = anime?.title?.english || anime?.title?.romaji || "Anime";
 
   return (
-    <html lang="en">
-      <head>
-        <meta name="viewport" content="width=device-width, initial-scale=1" />
-        <link
-          href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap"
-          rel="stylesheet"
-        />
-      </head>
-      <body
-        style={{
-          margin: 0,
-          padding: 0,
-          background: "#0a0a0f",
-          color: "#f0eef8",
-          fontFamily: "Inter, sans-serif",
-          fontSize: "13px",
-          lineHeight: 1.5,
-        }}
-      >
+    <div
+      data-embed-page
+      style={{
+        minHeight: "100vh",
+        margin: 0,
+        padding: 0,
+        background: "#0a0a0f",
+        color: "#f0eef8",
+        fontFamily: "Inter, sans-serif",
+        fontSize: "13px",
+        lineHeight: 1.5,
+      }}
+    >
+      <link
+        href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap"
+        rel="stylesheet"
+      />
         {!filler ? (
           <div
             style={{
@@ -191,8 +189,7 @@ export default async function FillerEmbedPage({
             </a>
           </div>
         )}
-      </body>
-    </html>
+    </div>
   );
 }
 

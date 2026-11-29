@@ -17,11 +17,14 @@ import { getDubOverview } from "@/lib/dub-import/queries";
 // The guard below is non-fatal too, so a bad prerender can never break a
 // deploy — ISR simply regenerates the page in the background.
 //
+// Canonical/share URLs must stay on the public domain even in local builds.
+const SHARE_URL = process.env.NEXT_PUBLIC_SOCIAL_BASE_URL || "https://zyverse.in";
+
 // One hour, not 48: when the build is rate-limited the page is still served
 // with the `homepage-fallback` snapshot, but a short window means ISR replaces
 // it with live data on the next request instead of leaving stale rails up for
 // two days (that is exactly how the empty hero shipped on 2026-11-05).
-export const revalidate = 3600; // 1 hour
+export const revalidate = 604800; // 7 days - capped to stay inside the ISR write budget
 
 export const metadata: Metadata = {
   title: "ZyniVerse — Anime Watch Order, Filler Guides & Episode Schedule",
@@ -39,14 +42,14 @@ export const metadata: Metadata = {
     "anime tracker",
   ],
   alternates: {
-    canonical: process.env.NEXT_PUBLIC_BASE_URL || "https://zyverse.in",
+    canonical: SHARE_URL,
   },
   openGraph: {
     locale: "en_US",
     title: "ZyniVerse — Anime Watch Order, Filler Guides & Schedule",
     description:
       "Watch orders, filler guides, episode schedules, manga details and dub tracking — all in one place.",
-    url: process.env.NEXT_PUBLIC_BASE_URL || "https://zyverse.in",
+    url: SHARE_URL,
     type: "website",
   },
   twitter: {
@@ -397,7 +400,7 @@ export default async function Home() {
         <NeonBanner />
       </FadeIn>
       <FadeIn delay={0.03}>
-        <div className="mx-auto max-w-7xl px-4 sm:px-6">
+        <div className="mx-auto mt-4 max-w-7xl px-4 sm:px-6 sm:mt-5">
           <GamificationWidget />
         </div>
       </FadeIn>

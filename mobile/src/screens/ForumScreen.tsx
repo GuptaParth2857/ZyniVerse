@@ -14,8 +14,11 @@ import {
   Animated,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useTabBarMetrics } from '../hooks/useTabBarHeight';
 import { useNavigation, useFocusEffect } from '@react-navigation/native';
 import { useTheme } from '../hooks/useTheme';
+import { useReducedMotion } from '../hooks/useReducedMotion';
+import AmbientGlow from '../components/cinematic/AmbientGlow';
 import { api, getCurrentUser } from '../services/api';
 import { ForumCategory, ForumThread } from '../types';
 import { formatCount, stripMarkdown, timeAgo } from '../utils/helpers';
@@ -48,6 +51,7 @@ const SORTS: { key: SortKey; label: string; icon: string }[] = [
 
 export default function ForumScreen() {
   const insets = useSafeAreaInsets();
+  const { tabBarHeight } = useTabBarMetrics();
   const navigation = useNavigation<any>();
   const { colors, isLaunch } = useTheme();
 
@@ -70,13 +74,19 @@ export default function ForumScreen() {
   // Animations
   const headerAnim = useRef(new Animated.Value(0)).current;
   const fabScale = useRef(new Animated.Value(0.8)).current;
+  const reducedMotion = useReducedMotion();
 
   useEffect(() => {
+    if (reducedMotion) {
+      headerAnim.setValue(1);
+      fabScale.setValue(1);
+      return;
+    }
     Animated.parallel([
       Animated.timing(headerAnim, { toValue: 1, duration: 600, useNativeDriver: true }),
       Animated.spring(fabScale, { toValue: 1, useNativeDriver: true, tension: 70, friction: 6 }),
     ]).start();
-  }, []);
+  }, [fabScale, headerAnim, reducedMotion]);
 
   const fetchData = useCallback(async () => {
     try {
@@ -178,8 +188,9 @@ export default function ForumScreen() {
 
   return (
     <View style={[styles.container, { backgroundColor: colors.background, paddingTop: insets.top }]}>
+      <AmbientGlow tint={primaryColor} tintAlt="#34d399" intensity={0.8} />
       <ScrollView
-        contentContainerStyle={{ paddingBottom: insets.bottom + 90 }}
+        contentContainerStyle={{ paddingBottom: tabBarHeight + 16 }}
         refreshControl={
           <RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={primaryColor} />
         }
@@ -380,9 +391,6 @@ export default function ForumScreen() {
           </View>
         </View>
 
-        {/* Adsterra Sponsored Ad in Feed */}
-        <AdBanner placement="forum-feed" />
-
         {/* Threads List */}
         {loading && threads.length === 0 ? (
           <View style={{ paddingVertical: 40 }}>
@@ -496,6 +504,9 @@ export default function ForumScreen() {
             );
           })
         )}
+
+        {/* Adsterra Sponsored Ad — at the bottom of the feed. */}
+        <AdBanner placement="forum-feed" />
       </ScrollView>
 
       {/* Compose Thread Modal */}

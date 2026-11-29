@@ -27,9 +27,10 @@ export async function POST(req: NextRequest) {
   const nonce = await verifyChallenge(challenge);
   if (!nonce) return NextResponse.json({ error: "Challenge expired" }, { status: 400 });
 
-  let body: any = null;
+  let body: { answer?: unknown } | null = null;
   try { body = await req.json(); } catch {}
-  const answer = typeof body?.answer === "string" ? body.answer : "";
+  const submittedAnswer = body?.answer;
+  const answer = typeof submittedAnswer === "string" ? submittedAnswer : "";
   const expected = await expectedChallengeAnswer(nonce);
   if (!answer || answer !== expected) return NextResponse.json({ error: "Invalid verification" }, { status: 400 });
 

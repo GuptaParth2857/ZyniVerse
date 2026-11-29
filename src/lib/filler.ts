@@ -45,7 +45,7 @@ async function fetchFillerData(): Promise<FillerShow[]> {
     // in-memory `fillerCache` above already avoids repeat downloads within a
     // warm instance. Using `revalidate` lets the sitemap and /filler pages
     // prerender/cache again instead of being permanently dynamic.
-    next: { revalidate: 86400 },
+    next: { revalidate: 604800 /* 7d data cache - capped to stay inside the ISR write budget */ },
     signal: AbortSignal.timeout(30000),
   });
   if (!res.ok) throw new Error(`Failed to fetch filler data (${res.status})`);

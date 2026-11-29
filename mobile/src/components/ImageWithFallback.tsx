@@ -6,6 +6,7 @@ import {
   type StyleProp,
   type ViewStyle,
 } from 'react-native';
+import { useReducedMotion } from '../hooks/useReducedMotion';
 
 type ResizeMode = 'cover' | 'contain' | 'stretch' | 'repeat' | 'center';
 
@@ -47,6 +48,7 @@ export default function ImageWithFallback({
     [sources]
   );
   const [idx, setIdx] = useState(0);
+  const reducedMotion = useReducedMotion();
   const opacity = useRef(new Animated.Value(0)).current;
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const activeRef = useRef(0);
@@ -110,6 +112,10 @@ export default function ImageWithFallback({
         if (activeRef.current !== idx) return;
         loadedRef.current = true;
         clearTimer();
+        if (reducedMotion) {
+          opacity.setValue(1);
+          return;
+        }
         Animated.timing(opacity, {
           toValue: 1,
           duration: fadeDuration,

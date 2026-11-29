@@ -18,7 +18,7 @@ export function LiveCountdown({ target }: { target: string }) {
 
   const cell = (v: number, label: string) => (
     <div className="flex min-w-[64px] flex-col items-center rounded-lg border border-white/10 bg-white/5 px-3 py-2">
-      <span className="font-mono text-2xl font-black tabular-nums">
+      <span suppressHydrationWarning className="font-mono text-2xl font-black tabular-nums">
         {String(v).padStart(2, "0")}
       </span>
       <span className="text-[10px] uppercase tracking-wider text-[var(--color-mute)]">{label}</span>

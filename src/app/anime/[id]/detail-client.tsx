@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, type CSSProperties } from "react";
+import { useEffect, useMemo, useState, type CSSProperties } from "react";
 import Link from "next/link";
 import Image from "next/image";
 import { bestTitle } from "@/lib/anilist";
@@ -25,6 +25,7 @@ import UsersAlsoLiked from "@/components/features/UsersAlsoLiked";
 import MetadataPanel from "@/components/MetadataPanel";
 import CommunityTagPanel from "@/components/CommunityTagPanel";
 import ShareButton from "@/components/ShareButton";
+import ModalPortal from "@/components/ModalPortal";
 import MomentMaker from "@/components/MomentMaker";
 import RecRelationships from "@/components/RecRelationships";
 import FanRecommendations from "@/components/features/FanRecommendations";
@@ -78,6 +79,42 @@ function formatScore(score?: number) {
   return score ? (score / 10).toFixed(1) : "—";
 }
 
+type RankingRow = {
+  id: number;
+  rank: number;
+  type: string;
+  year?: number;
+  season?: string;
+  allTime?: boolean;
+  context: string;
+};
+
+/** AniList sends overlapping yearly/seasonal rows with identical context. */
+function rankingLabel(r: RankingRow): string {
+  if (r.type !== "RATED" && r.type !== "POPULAR") return r.context;
+  const subject = r.type === "RATED" ? "Highest rated" : "Most popular";
+  const season = r.season
+    ? `${r.season.charAt(0).toUpperCase()}${r.season.slice(1).toLowerCase()} `
+    : "";
+  if (r.allTime) return `${subject} of all time`;
+  if (season && r.year) return `${subject} · ${season}${r.year}`;
+  if (r.year) return `${subject} · ${r.year}`;
+  return r.context;
+}
+
+function uniqueRankings(rows: RankingRow[]): RankingRow[] {
+  return rows.filter(
+    (r, i, all) =>
+      all.findIndex(
+        (x) =>
+          x.type === r.type &&
+          x.allTime === r.allTime &&
+          x.year === r.year &&
+          (x.season || "") === (r.season || ""),
+      ) === i,
+  );
+}
+
 export default function AnimeDetailClient({
   anime,
   editorial,
@@ -104,6 +141,17 @@ export default function AnimeDetailClient({
     anime.title?.romaji && anime.title.romaji !== heroTitle
       ? anime.title.romaji
       : null;
+
+  // Filler lookups need every AniList title variant. Memoised so FillerGuide's
+  // fetch effect does not re-run on every render with a fresh array identity.
+  const titleAliases = useMemo(
+    () =>
+      [anime.title?.romaji, anime.title?.english, anime.title?.native]
+        .filter((value): value is string => Boolean(value) && value !== title)
+        .filter((value, index, all) => all.indexOf(value) === index)
+        .slice(0, 8),
+    [anime.title, title],
+  );
 
   useEffect(() => {
     if (anime.idMal) {
@@ -150,7 +198,7 @@ export default function AnimeDetailClient({
   const recommendedItems = recs
     .map((e) => e.node.mediaRecommendation)
     .filter((m): m is NonNullable<typeof m> => Boolean(m));
-  const rankings = anime.rankings || [];
+  const rankings = uniqueRankings(anime.rankings || []);
   const scoreDist = anime.stats?.scoreDistribution || [];
 
   const heroChar = chars[0]?.node;
@@ -430,8 +478,7 @@ export default function AnimeDetailClient({
                   className="font-mono text-xs text-[var(--color-mute)]"
                 >
                   <span className="text-[var(--color-magenta)]">#{r.rank}</span>{" "}
-                  {r.context}
-                  {r.year ? ` (${r.year})` : ""}
+                  {rankingLabel(r)}
                 </span>
               ))}
               {anime.favourites ? (
@@ -825,7 +872,13 @@ export default function AnimeDetailClient({
               {anime.idMal && <EpisodeRatingsCard malId={anime.idMal} internalOnly />}
 
               {/* Filler Guide */}
-              <FillerGuide anilistId={anime.id} animeTitle={title} internalOnly />
+              <FillerGuide
+                anilistId={anime.id}
+                animeTitle={title}
+                malId={anime.idMal ?? undefined}
+                aliases={titleAliases}
+                internalOnly
+              />
 
               {/* Episode Discussions */}
               <EpisodeDiscussion mediaId={anime.id} className={boxStyles.box} />
@@ -836,7 +889,8 @@ export default function AnimeDetailClient({
               {/* Detailed Metadata */}
               <div className={boxStyles.box}>
                 <h3 className={`${boxStyles.boxTitle} ${boxStyles.sideHeading} mb-3`}>Details</h3>
-                <MetadataPanel mediaId={anime.id} internalOnly />
+                {/* Jikan is keyed by MAL ID, not the AniList route ID. */}
+                <MetadataPanel mediaId={anime.idMal ?? anime.id} internalOnly />
               </div>
 
               {/* Recommendation Relationships */}
@@ -950,25 +1004,23 @@ export default function AnimeDetailClient({
               {/* Rankings */}
               {rankings.length > 0 && (
                 <div className={boxStyles.box}>
-                  <h3 className={`${boxStyles.boxTitle} ${boxStyles.sideHeading} mb-3`}>
+                  <h3 className={`${boxStyles.boxTitle} ${boxStyles.sideHeading} mb-1`}>
                     Rankings
                   </h3>
+                  <p className={`${boxStyles.tinyMuted} mb-3`}>
+                    Community rankings from AniList
+                  </p>
                   <div className="space-y-2">
-                    {rankings.slice(0, 4).map((r) => (
+                    {rankings.slice(0, 5).map((r) => (
                       <div key={r.id} className={boxStyles.rankRow}>
                         <div className="flex items-center gap-2">
                           <span className={boxStyles.rankChip}>
                             #{r.rank}
                           </span>
                           <span className={boxStyles.rankContext}>
-                            {r.context}
+                            {rankingLabel(r)}
                           </span>
                         </div>
-                        {r.year && (
-                          <span className={boxStyles.tinyMuted}>
-                            {r.year}
-                          </span>
-                        )}
                       </div>
                     ))}
                   </div>
@@ -989,13 +1041,6 @@ export default function AnimeDetailClient({
                 </div>
               ) : null}
 
-              <div className={`${boxStyles.box} ${boxStyles.idNote}`}>
-                <span className={boxStyles.eyebrow}>Reference IDs</span>
-                <span className={`${boxStyles.monoText} text-xs`}>
-                  AniList #{anime.id}
-                  {anime.idMal ? ` · MAL #${anime.idMal}` : ""}
-                </span>
-              </div>
             </aside>
           </div>
 
@@ -1062,37 +1107,40 @@ export default function AnimeDetailClient({
           />
 
           {/* ── Trailer Modal ── */}
-          {(() => {
-            const tid = anime?.trailer?.id;
-            if (!trailerOpen || !tid) return null;
-            const embedUrl = `https://www.youtube-nocookie.com/embed/${tid}?autoplay=1&rel=0&playsinline=1`;
-            return (
-              <div
-                className={`${styles.modalBackdrop} fixed inset-0 z-50 flex items-center justify-center p-4`}
-                onClick={() => setTrailerOpen(false)}
-              >
+          <ModalPortal>
+            {(() => {
+              const tid = anime?.trailer?.id;
+              if (!trailerOpen || !tid) return null;
+              const embedUrl = `https://www.youtube-nocookie.com/embed/${tid}?autoplay=1&rel=0&playsinline=1`;
+              return (
                 <div
-                  className={`${styles.modalPanel} relative w-full max-w-4xl`}
-                  onClick={(e) => e.stopPropagation()}
+                  className={`${styles.modalBackdrop} fixed inset-0 z-[120] flex items-center justify-center p-4`}
+                  onClick={() => setTrailerOpen(false)}
                 >
-                  <iframe
-                    src={embedUrl}
-                    className={`${styles.modalFrame} aspect-video w-full rounded-xl`}
-                    allow="autoplay; encrypted-media; fullscreen"
-                    allowFullScreen
-                  />
-                  <div className="mt-3 flex items-center justify-end">
-                    <button
-                      onClick={() => setTrailerOpen(false)}
-                      className={`${styles.modalClose} rounded-full px-3 py-1 text-sm transition-all`}
-                    >
-                      Close ✕
-                    </button>
+                  <div
+                    className={`${styles.modalPanel} relative w-full max-w-4xl`}
+                    onClick={(e) => e.stopPropagation()}
+                  >
+                    <iframe
+                      src={embedUrl}
+                      title="Trailer"
+                      className={`${styles.modalFrame} aspect-video w-full rounded-xl`}
+                      allow="autoplay; encrypted-media; fullscreen"
+                      allowFullScreen
+                    />
+                    <div className="mt-3 flex items-center justify-end">
+                      <button
+                        onClick={() => setTrailerOpen(false)}
+                        className={`${styles.modalClose} rounded-full px-3 py-1 text-sm transition-all`}
+                      >
+                        Close ✕
+                      </button>
+                    </div>
                   </div>
                 </div>
-              </div>
-            );
-          })()}
+              );
+            })()}
+          </ModalPortal>
 
           {/* Bottom Leaderboard Banner */}
           <div className={`${styles.adSlot} my-8 flex justify-center`} aria-label="Sponsored slot">

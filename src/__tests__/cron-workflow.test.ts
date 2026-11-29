@@ -104,3 +104,23 @@ describe("cron workflow routing", () => {
     expect(raw).toContain('if [ -n "${MANUAL:-}" ]');
   });
 });
+
+describe("cron workflow credentials", () => {
+  // Run #81 failed in 4s before calling any endpoint because both GitHub
+  // Actions inputs were empty. BASE_URL is public, so it now falls back to the
+  // canonical host; only CRON_SECRET has to be configured in the repo.
+  it("defaults the public base URL to the canonical host", () => {
+    expect(raw).toContain("BASE: ${{ vars.BASE_URL || 'https://zyverse.in' }}");
+  });
+
+  it("reports exactly which input is missing", () => {
+    expect(raw).toContain("CRON_SECRET secret missing");
+    expect(raw).not.toContain("BASE_URL variable or CRON_SECRET secret is missing");
+  });
+
+  it("rejects a non-canonical host before sending the Bearer secret", () => {
+    expect(raw).toContain("https://zyverse.in|https://zyverse.in/*");
+    expect(raw).toContain('-H "Authorization: Bearer ${SECRET}"');
+    expect(raw).not.toContain("SECRET: ${{ secrets.CRON_SECRET ||");
+  });
+});

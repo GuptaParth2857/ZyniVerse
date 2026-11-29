@@ -173,7 +173,7 @@ export async function GET(req: Request) {
     if (!battle) {
       return NextResponse.json(
         { battle: null, offline: true },
-        { headers: { "Cache-Control": "public, s-maxage=300, stale-while-revalidate=600" } }
+        { headers: { "Cache-Control": "public, s-maxage=604800, stale-while-revalidate=2592000" } }
       );
     }
   }
@@ -181,7 +181,7 @@ export async function GET(req: Request) {
   if (!battle) {
     return NextResponse.json(
       { battle: null },
-      { headers: { "Cache-Control": "public, s-maxage=300, stale-while-revalidate=600" } }
+      { headers: { "Cache-Control": "public, s-maxage=604800, stale-while-revalidate=2592000" } }
     );
   }
 
@@ -210,7 +210,7 @@ export async function GET(req: Request) {
       totalVotes: votesA + votesB,
       date: battle.date,
     },
-    { headers: { "Cache-Control": "public, s-maxage=300, stale-while-revalidate=600" } }
+    { headers: { "Cache-Control": "public, s-maxage=604800, stale-while-revalidate=2592000" } }
   );
 }
 

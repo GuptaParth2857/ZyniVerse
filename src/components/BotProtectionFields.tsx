@@ -19,7 +19,9 @@ export function useBotProtectionFields(): {
   fields: BotProtectionPayload;
   element: React.ReactNode;
 } {
-  const startedAt = useRef(Date.now());
+  // Lazy state keeps the timestamp stable for the life of the form without
+  // calling an impure function during render or reading a ref while rendering.
+  const [startedAt] = useState(() => Date.now());
   const containerRef = useRef<HTMLDivElement>(null);
   const widgetId = useRef<string | null>(null);
   const [website, setWebsite] = useState("");
@@ -71,7 +73,7 @@ export function useBotProtectionFields(): {
         className="absolute -left-[9999px] h-px w-px opacity-0"
         aria-hidden="true"
       />
-      <input type="hidden" name="startedAt" value={startedAt.current} readOnly />
+      <input type="hidden" name="startedAt" value={startedAt} readOnly />
       <input type="hidden" name="turnstileToken" value={turnstileToken} readOnly />
       {SITE_KEY && (
         <div className="flex justify-center">
@@ -82,7 +84,7 @@ export function useBotProtectionFields(): {
   );
 
   return {
-    fields: { website, startedAt: startedAt.current, turnstileToken },
+    fields: { website, startedAt, turnstileToken },
     element,
   };
 }

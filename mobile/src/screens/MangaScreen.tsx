@@ -15,6 +15,7 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useNavigation } from '@react-navigation/native';
 import { useTheme } from '../hooks/useTheme';
+import AmbientGlow from '../components/cinematic/AmbientGlow';
 import { api, getCurrentUser } from '../services/api';
 import { Anime, MangaChapter, MangaEntry, User } from '../types';
 import ScreenHeader from '../components/ScreenHeader';
@@ -308,6 +309,7 @@ export default function MangaScreen() {
 
   return (
     <View style={{ flex: 1, backgroundColor: colors.background }}>
+      <AmbientGlow tint={tint} tintAlt="#a855f7" intensity={0.8} />
       <ScreenHeader
         title="Manga"
         subtitle="Track every chapter, across every title"

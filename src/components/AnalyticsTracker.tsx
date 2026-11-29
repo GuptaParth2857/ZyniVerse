@@ -3,6 +3,11 @@
 import { useEffect, useState, useRef } from "react";
 import { usePathname } from "next/navigation";
 import { isAutomatedBrowser } from "@/lib/automation-detect";
+import {
+  HUMAN_VERIFICATION_KEY,
+  HUMAN_VERIFICATION_TTL_MS,
+  HUMAN_VERIFIED_EVENT,
+} from "@/lib/safe-json";
 
 const BATCH_KEY = "analytics_pending_pageviews";
 const BATCH_SIZE = 10;
@@ -20,6 +25,21 @@ function getPending(): PendingEntry[] {
     return JSON.parse(localStorage.getItem(BATCH_KEY) || "[]");
   } catch {
     return [];
+  }
+}
+
+/**
+ * Analytics must never start before the human check. A headless browser with a
+ * spoofed Chrome UA executes JS and can forge the automation tells, but it has
+ * no valid verification cookie — so the Proxy will 403 its `/api/analytics/*`
+ * writes. Waiting here also avoids pointless queued page views for bots.
+ */
+function isHumanVerified(): boolean {
+  try {
+    const t = Number(localStorage.getItem(HUMAN_VERIFICATION_KEY) || "0");
+    return t > Date.now() - HUMAN_VERIFICATION_TTL_MS;
+  } catch {
+    return false;
   }
 }
 
@@ -83,44 +103,70 @@ export default function AnalyticsTracker() {
     // bill proportional to real visitors.
     if (isAutomatedBrowser()) return;
 
-    // Sample analytics to reduce Vercel function invocations. UX unaffected.
-    const sampleKey = "analytics_sample_v2";
-    let sampled = sessionStorage.getItem(sampleKey);
-    if (!sampled) {
-      sampled = Math.random() < 0.1 ? "1" : "0";
-      sessionStorage.setItem(sampleKey, sampled);
+    let started = false;
+    // `fromVerifiedEvent` is trustworthy: the event is dispatched only after a
+    // successful check. localStorage may be disabled even though the cookie is
+    // valid, so the event path must not depend on the cached flag.
+    const start = (fromVerifiedEvent = false) => {
+      if (started) return;
+      started = true;
+
+      // A spoofed-Chrome headless fleet has no verification cookie. The Proxy
+      // now 403s its analytics writes, so don't even queue client-side views.
+      if (!fromVerifiedEvent && !isHumanVerified()) return;
+
+      // Sample analytics to reduce Vercel function invocations. UX unaffected.
+      const sampleKey = "analytics_sample_v2";
+      let sampled = sessionStorage.getItem(sampleKey);
+      if (!sampled) {
+        sampled = Math.random() < 0.1 ? "1" : "0";
+        sessionStorage.setItem(sampleKey, sampled);
+      }
+      if (sampled !== "1") return;
+
+      let id = sessionStorage.getItem("analytics_session_id");
+      if (!id) {
+        id = crypto.randomUUID();
+        sessionStorage.setItem("analytics_session_id", id);
+      }
+      setSessionId(id);
+
+      const ua = navigator.userAgent;
+      const isMobile = /Mobi|Android|iPhone|iPad/i.test(ua);
+      const device = /iPad|Tablet/i.test(ua) ? "Tablet" : isMobile ? "Mobile" : "Desktop";
+      let browser = "Unknown";
+      if (/Edg\//.test(ua)) browser = "Edge";
+      else if (/OPR\/|Opera/.test(ua)) browser = "Opera";
+      else if (/Chrome\//.test(ua)) browser = "Chrome";
+      else if (/Safari\//.test(ua)) browser = "Safari";
+      else if (/Firefox\//.test(ua)) browser = "Firefox";
+      let os = "Unknown";
+      if (/Windows/.test(ua)) os = "Windows";
+      else if (/Mac OS X|Macintosh/.test(ua)) os = "macOS";
+      else if (/Android/.test(ua)) os = "Android";
+      else if (/iPhone|iPad|iPod/.test(ua)) os = "iOS";
+      else if (/Linux/.test(ua)) os = "Linux";
+
+      fetch("/api/analytics/session", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ sessionId: id, device, browser, os, userAgent: ua }),
+      }).catch(() => {});
+    };
+
+    if (isHumanVerified()) {
+      start();
+      return;
     }
-    if (sampled !== "1") return;
 
-    let id = sessionStorage.getItem("analytics_session_id");
-    if (!id) {
-      id = crypto.randomUUID();
-      sessionStorage.setItem("analytics_session_id", id);
-    }
-    // eslint-disable-next-line react-hooks/set-state-in-effect
-    setSessionId(id);
-
-    const ua = navigator.userAgent;
-    const isMobile = /Mobi|Android|iPhone|iPad/i.test(ua);
-    const device = /iPad|Tablet/i.test(ua) ? "Tablet" : isMobile ? "Mobile" : "Desktop";
-    let browser = "Unknown";
-    if (/Edg\//.test(ua)) browser = "Edge";
-    else if (/OPR\/|Opera/.test(ua)) browser = "Opera";
-    else if (/Chrome\//.test(ua)) browser = "Chrome";
-    else if (/Safari\//.test(ua)) browser = "Safari";
-    else if (/Firefox\//.test(ua)) browser = "Firefox";
-    let os = "Unknown";
-    if (/Windows/.test(ua)) os = "Windows";
-    else if (/Mac OS X|Macintosh/.test(ua)) os = "macOS";
-    else if (/Android/.test(ua)) os = "Android";
-    else if (/iPhone|iPad|iPod/.test(ua)) os = "iOS";
-    else if (/Linux/.test(ua)) os = "Linux";
-
-    fetch("/api/analytics/session", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ sessionId: id, device, browser, os, userAgent: ua }),
-    }).catch(() => {});
+    // First visit loads before the gate completes; begin tracking only once the
+    // successful verification event arrives.
+    const onVerified = () => {
+      window.removeEventListener(HUMAN_VERIFIED_EVENT, onVerified);
+      start(true);
+    };
+    window.addEventListener(HUMAN_VERIFIED_EVENT, onVerified);
+    return () => window.removeEventListener(HUMAN_VERIFIED_EVENT, onVerified);
   }, []);
 
   useEffect(() => {

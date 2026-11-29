@@ -247,7 +247,16 @@ export default function Footer() {
             <span className="zft-visual-card zft-visual-card--one" />
             <span className="zft-visual-card zft-visual-card--two" />
             <span className="zft-visual-card zft-visual-card--three" />
-            <span className="zft-visual-core">ZY</span>
+            <span className="zft-visual-core">
+              <Image
+                src="/zyniverse-logo-3d.png"
+                alt=""
+                width={76}
+                height={76}
+                unoptimized
+                className="zft-visual-logo"
+              />
+            </span>
             <span className="zft-visual-tag">ANIME · MANGA · COMMUNITY</span>
           </div>
         </section>

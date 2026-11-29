@@ -8,6 +8,7 @@ import dynamic from "next/dynamic";
 // Loading them with `ssr: false` keeps their code out of the shared/main chunk
 // and fetches it after the page is interactive.
 const SocialBarAd = dynamic(() => import("./SocialBarAd"), { ssr: false });
+const AdInterstitial = dynamic(() => import("./AdInterstitial"), { ssr: false });
 const ChatWidget = dynamic(() => import("./ChatWidget"), { ssr: false });
 const ToastFeed = dynamic(() => import("./ToastFeed"), { ssr: false });
 const CommandPalette = dynamic(() => import("./CommandPalette"), { ssr: false });
@@ -16,6 +17,7 @@ export default function DeferredWidgets() {
   return (
     <>
       <SocialBarAd />
+      <AdInterstitial />
       <ChatWidget />
       <ToastFeed />
       <CommandPalette />

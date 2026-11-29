@@ -35,8 +35,10 @@ function guessType(p: string): string {
 
 /**
  * Only proxies remote images from hosts we control (the R2 public bucket or the
- * Supabase storage project). Anything else is redirected to the original URL so
- * this can't be used as an open image proxy / SSRF vector.
+ * Supabase storage project). Unknown hosts are rejected (not redirected) so
+ * this cannot be used as an open image proxy / SSRF vector. A failed upstream
+ * fetch also must not redirect back to Supabase: that would silently undo the
+ * egress cap protection this proxy exists to provide.
  */
 function isAllowedRemote(hostname: string): boolean {
   const h = hostname.toLowerCase();
@@ -97,17 +99,22 @@ export async function GET(req: NextRequest) {
       return new NextResponse("Bad Request", { status: 400 });
     }
     if (parsed.protocol !== "https:" || !isAllowedRemote(parsed.hostname)) {
-      return NextResponse.redirect(raw, 302);
+      return new NextResponse("Forbidden", { status: 403 });
     }
     try {
       const upstream = await fetch(parsed, {
         headers: { accept: "image/avif,image/webp,image/*,*/*" },
         redirect: "follow",
       });
-      if (!upstream.ok) return NextResponse.redirect(raw, 302);
+      if (!upstream.ok) {
+        // Never fall back to the original Supabase URL here. A transient
+        // upstream/429 would otherwise send every client straight to the
+        // metered origin and blow the egress cap again.
+        return new NextResponse("Upstream image unavailable", { status: 502 });
+      }
       buffer = Buffer.from(await upstream.arrayBuffer());
     } catch {
-      return NextResponse.redirect(raw, 302);
+      return new NextResponse("Upstream image unavailable", { status: 502 });
     }
   }
 

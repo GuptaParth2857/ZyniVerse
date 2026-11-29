@@ -20,6 +20,7 @@ export type RootStackParamList = {
   };
   FillerLibrary: undefined;
   Tracker: undefined;
+  ImportList: undefined;
   CommunityHub: undefined;
   LocalChats: undefined;
   Browse: {

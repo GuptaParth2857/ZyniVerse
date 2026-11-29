@@ -14563,19 +14563,22 @@ img[src=""] {
   left: 50%;
   z-index: 3;
   display: grid;
-  width: 48px;
-  height: 48px;
+  width: 88px;
+  height: 88px;
   place-items: center;
   transform: translate(-50%, -50%);
-  border: 1px solid color-mix(in srgb, var(--color-cyan) 45%, var(--color-line));
+  border: 1px solid color-mix(in srgb, var(--color-cyan) 35%, var(--color-line));
   border-radius: 999px;
-  background: color-mix(in srgb, var(--color-cyan) 12%, var(--color-void));
-  color: var(--color-cyan);
-  font-family: var(--font-mono);
-  font-size: 10px;
-  font-weight: 800;
-  letter-spacing: 0.12em;
+  background: color-mix(in srgb, var(--color-cyan) 8%, var(--color-void));
   animation: zftPulse 2.6s ease-in-out infinite;
+}
+
+.zft-visual-logo {
+  display: block;
+  width: 76px;
+  height: 76px;
+  object-fit: contain;
+  filter: drop-shadow(0 0 12px color-mix(in srgb, var(--color-violet) 45%, transparent));
 }
 
 .zft-visual-tag {
@@ -16718,6 +16721,11 @@ img[src=""] {
 .srch-hero {
   position: relative;
   isolation: isolate;
+  /* Keep the oversized rotating orbit/auroras from widening the page on
+     narrow screens. `clip` is horizontal-only, so the suggestion dropdown
+     can still extend below the hero. */
+  overflow-x: clip;
+  overflow-y: visible;
 }
 
 .srch-hero::before {
@@ -28147,6 +28155,9 @@ img[src=""] {
 
 .zv-splash--leaving { animation: zvSplashExit 0.52s ease-in forwards; }
 
+/* Set before first paint when human verification is required. */
+html[data-zyni-human-gate] .zv-splash { display: none !important; }
+
 .zv-splash__dismiss {
   position: absolute;
   inset: 0;
@@ -28260,6 +28271,10 @@ img[src=""] {
   place-items: center;
   width: clamp(6.5rem, 21vw, 9.5rem);
   aspect-ratio: 1;
+  /* The logo must be visible on the very first paint, even if the stylesheet
+     arrives after the HTML or the intro is cut short on a slow phone. Only
+     transform/filter are animated; opacity stays at 1. */
+  opacity: 1;
   animation: zvSplashLogoIn 0.85s cubic-bezier(0.16, 1, 0.3, 1) 0.06s both;
   filter: drop-shadow(0 0 26px rgba(138, 92, 255, 0.42));
 }
@@ -28267,6 +28282,7 @@ img[src=""] {
 .zv-splash__logo img {
   position: relative;
   z-index: 1;
+  display: block;
   width: 100%;
   height: 100%;
   object-fit: contain;
@@ -28413,8 +28429,8 @@ img[src=""] {
 }
 
 @keyframes zvSplashLogoIn {
-  from { opacity: 0; transform: scale(0.72) translateY(0.8rem); filter: blur(8px); }
-  to { opacity: 1; transform: scale(1) translateY(0); filter: blur(0); }
+  from { transform: scale(0.72) translateY(0.8rem); filter: blur(8px); }
+  to { transform: scale(1) translateY(0); filter: blur(0); }
 }
 
 @keyframes zvSplashRing {
@@ -28441,6 +28457,55 @@ img[src=""] {
 @keyframes zvSplashSkip {
   0% { opacity: 0; transform: translate(-50%, 0.4rem); }
   100% { opacity: 1; transform: translate(-50%, 0); }
+}
+
+/* Phones get a static, short intro: no blur layers, no infinite motion. */
+@media (max-width: 640px) {
+  .zv-splash {
+    background:
+      radial-gradient(circle at 50% 42%, rgba(138, 92, 255, 0.16), transparent 46%),
+      #08080d !important;
+    animation-duration: 1.45s;
+    will-change: opacity;
+  }
+  .zv-splash--leaving { animation-duration: 0.32s; }
+  .zv-splash__grid,
+  .zv-splash__aurora,
+  .zv-splash__blade,
+  .zv-splash__halo { display: none; }
+  .zv-splash__logo {
+    filter: none;
+    animation: zvSplashLogoInMobile 0.52s ease-out 0.04s both;
+  }
+  .zv-splash__ring {
+    animation: none;
+    opacity: 0.16;
+    transform: scale(1.18) rotate(140deg);
+  }
+  .zv-splash__wordmark {
+    font-size: clamp(2.4rem, 12vw, 3.6rem);
+    text-shadow: none;
+  }
+  .zv-splash__letter {
+    animation: zvSplashLetterMobile 0.42s ease-out both;
+    animation-delay: calc(0.16s + var(--i) * 0.025s);
+    will-change: auto;
+  }
+  .zv-splash__tagline { animation-duration: 0.42s; animation-delay: 0.5s; }
+  .zv-splash__progress { animation-duration: 0.3s; animation-delay: 0.38s; }
+  .zv-splash__progress span { animation-duration: 1.05s; animation-delay: 0.18s; }
+  .zv-splash__status { animation-duration: 0.4s; animation-delay: 0.58s; }
+  .zv-splash__skip { animation-duration: 0.4s; animation-delay: 0.7s; }
+}
+
+@keyframes zvSplashLogoInMobile {
+  from { transform: scale(0.94); }
+  to { transform: scale(1); }
+}
+
+@keyframes zvSplashLetterMobile {
+  from { opacity: 0; transform: translateY(0.35em); }
+  to { opacity: 1; transform: translateY(0); }
 }
 
 @keyframes zvSplashReduced {
@@ -28480,6 +28545,7 @@ img[src=""] {
     rgba(7, 7, 12, 0.97);
   backdrop-filter: blur(18px);
   isolation: isolate;
+  animation: zvgOverlayIn 0.22s ease-out both;
 }
 
 .zvg-backdrop {
@@ -28741,6 +28807,10 @@ img[src=""] {
   letter-spacing: 0.14em;
 }
 
+@keyframes zvgOverlayIn {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
 @keyframes zvgGridDrift { to { background-position: 3.5rem 3.5rem; } }
 @keyframes zvgFloatA {
   from { transform: translate3d(0, 0, 0); opacity: 0.34; }
@@ -28775,6 +28845,34 @@ img[src=""] {
   .zvg-emblem::before { border-radius: 1.3rem; }
   .zvg-emblem svg { width: 2.9rem; height: 2.9rem; }
   .zvg-trust { font-size: 0.55rem; }
+}
+
+@media (max-width: 640px) {
+  .zvg-overlay {
+    background: rgba(7, 7, 12, 0.98);
+    backdrop-filter: none;
+    animation-duration: 0.18s;
+  }
+  .zvg-grid,
+  .zvg-orb { display: none; }
+  .zvg-card {
+    animation: zvgCardInMobile 0.24s ease-out both;
+    box-shadow: 0 18px 48px -28px rgba(0, 0, 0, 0.9);
+  }
+  .zvg-card::before { display: none; }
+  .zvg-emblem svg { filter: none; }
+  .zvg-emblem-ring {
+    animation: none;
+    opacity: 0.24;
+    transform: scale(1.05);
+  }
+  .zvg-trust-dot { animation: none; }
+  .zvg-button::after { display: none; }
+}
+
+@keyframes zvgCardInMobile {
+  from { opacity: 0; transform: translateY(0.6rem); }
+  to { opacity: 1; transform: translateY(0); }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -34304,3 +34402,9 @@ img[src=""] {
   .rgv-ok { opacity: 1 !important; transform: none !important; filter: none !important; }
   .rgv-verify::before { display: none !important; }
 }
+
+/* Raw iframe embeds: keep the widget markup valid (no nested html/body) and
+   remove site chrome without changing the normal site layout. */
+html:has([data-embed-page]) body { padding: 0 !important; }
+html:has([data-embed-page]) [data-site-chrome] { display: none !important; }
+html:has([data-embed-page]) main { display: block; width: 100%; }

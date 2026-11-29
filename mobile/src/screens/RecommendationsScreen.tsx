@@ -19,6 +19,7 @@ import { api, getCurrentUser } from '../services/api';
 import LoadingSpinner from '../components/LoadingSpinner';
 import ErrorView from '../components/ErrorView';
 import FadeInView from '../components/FadeInView';
+import AmbientGlow from '../components/cinematic/AmbientGlow';
 
 export default function RecommendationsScreen() {
   const insets = useSafeAreaInsets();
@@ -203,12 +204,14 @@ export default function RecommendationsScreen() {
   }
 
   return (
-    <FlatList
+    <View style={{ flex: 1, backgroundColor: themeColors.background }}>
+      <AmbientGlow tint={themeColors.primary || '#a855f7'} tintAlt="#22d3ee" intensity={0.7} />
+      <FlatList
       data={items}
       keyExtractor={(item) => String(item.id)}
       numColumns={2}
       columnWrapperStyle={styles.column}
-      style={[styles.container, { backgroundColor: themeColors.background }]}
+      style={[styles.container, { backgroundColor: 'transparent' }]}
       contentContainerStyle={{
         paddingHorizontal: spacing.md,
         paddingBottom: insets.bottom + spacing.xxl,
@@ -231,7 +234,7 @@ export default function RecommendationsScreen() {
           </Text>
           <TouchableOpacity
             style={styles.emptyButton}
-            onPress={() => navigation.navigate('Search')}
+            onPress={() => navigation.navigate('MainTabs', { screen: 'Search' })}
           >
             <Text style={styles.emptyButtonText}>Browse All Anime</Text>
           </TouchableOpacity>
@@ -242,7 +245,8 @@ export default function RecommendationsScreen() {
           <ActivityIndicator style={{ opacity: 0 }} color={colors.primary} />
         ) : null
       }
-    />
+      />
+    </View>
   );
 }
 

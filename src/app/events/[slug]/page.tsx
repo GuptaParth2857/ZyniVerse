@@ -14,7 +14,7 @@ import EventTimeline from "@/components/EventTimeline";
 // Next.js only enables on-demand ISR for a dynamic segment when
 // `generateStaticParams` exists. Empty array => no build-time prerender, but
 // hits after the first are served from the CDN instead of a billed Node render.
-export const revalidate = 86400;
+export const revalidate = 604800; // 7 days - capped to stay inside the ISR write budget
 
 export function generateStaticParams() {
   return [];
@@ -26,7 +26,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { slug } = await params;
   const event = await getAnimeEventBySlug(slug);
   if (!event) return { title: "Event Not Found" };
-  const baseUrl = process.env.NEXT_PUBLIC_BASE_URL || "https://zyverse.in";
+  const baseUrl = process.env.NEXT_PUBLIC_SOCIAL_BASE_URL || "https://zyverse.in";
   return {
     title: `${event.name} — Anime Events`,
     description: `${event.name} at ${event.location}. ${event.startDate} — ${event.endDate}. ${event.description.slice(0, 160)}`,

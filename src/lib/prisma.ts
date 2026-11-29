@@ -1,7 +1,14 @@
 import { PrismaClient } from "@prisma/client";
-import { proxyImageUrl } from "./avatar-src";
+import { isSupabaseStorageUrl, proxyImageUrl } from "./avatar-src";
 
 const globalForPrisma = globalThis as unknown as { prisma: PrismaClient };
+
+const IMAGE_FIELD = /(avatar|banner|image|thumbnail|poster|cover|icon)/i;
+const NON_IMAGE_FIELD = /(video|stream|trailer|source|link|affiliate|ticket|external|portfolio)/i;
+
+function isImageField(key: string): boolean {
+  return IMAGE_FIELD.test(key) && !NON_IMAGE_FIELD.test(key);
+}
 
 function rewriteImageFields<T>(value: T): T {
   if (Array.isArray(value)) return value.map((v) => rewriteImageFields(v)) as T;
@@ -10,7 +17,11 @@ function rewriteImageFields<T>(value: T): T {
     if (proto !== Object.prototype && proto !== null) return value;
     const out: Record<string, unknown> = {};
     for (const [k, v] of Object.entries(value as Record<string, unknown>)) {
-      if ((k === "avatar" || k === "banner") && typeof v === "string") {
+      if (typeof v === "string" && isImageField(k) && isSupabaseStorageUrl(v)) {
+        // Supabase-hosted image fields (avatars, banners, posters, thumbnails)
+        // go through the local resizing proxy so users download small WebP
+        // bytes instead of the originals. Video fields are deliberately left
+        // alone: `/api/img` would break `<video src>`.
         out[k] = proxyImageUrl(v);
       } else {
         out[k] = rewriteImageFields(v);
@@ -102,7 +113,7 @@ globalForPrisma.prisma = base;
 
 export const prisma = base.$extends({
   query: {
-    user: {
+    $allModels: {
       async $allOperations({ query, args }) {
         const result = await query(args);
         return rewriteImageFields(result);

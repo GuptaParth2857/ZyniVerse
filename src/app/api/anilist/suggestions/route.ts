@@ -9,11 +9,11 @@ export async function GET(req: Request) {
   const q = url.searchParams.get("q");
   if (!q?.trim()) {
     return Response.json([], {
-      headers: { "Cache-Control": "public, s-maxage=300, stale-while-revalidate=600" },
+      headers: { "Cache-Control": "public, s-maxage=604800, stale-while-revalidate=2592000" },
     });
   }
   const data = await getSuggestions(q.trim());
   return Response.json(data, {
-    headers: { "Cache-Control": "public, s-maxage=300, stale-while-revalidate=600" },
+    headers: { "Cache-Control": "public, s-maxage=604800, stale-while-revalidate=2592000" },
   });
 }

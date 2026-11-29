@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
-import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { apiLimiter } from "@/lib/rate-limiter";
+import { resolveUserId } from "@/lib/resolve-user";
 import { isHttpUrl, storySelect, toStoryItem } from "@/lib/social-types";
 import { ensureOfficialChannel } from "@/lib/social-seed";
 
@@ -10,8 +10,9 @@ export const dynamic = "force-dynamic";
 const STORY_TTL_MS = 24 * 60 * 60 * 1000;
 
 export async function GET(req: NextRequest) {
-  const session = await auth();
-  const viewerId = session?.user?.id;
+  // APK requests authenticate with a Bearer token, web requests with a cookie.
+  const resolvedViewerId = await resolveUserId();
+  const viewerId = resolvedViewerId ?? undefined;
   const { searchParams } = new URL(req.url);
   const limit = Math.min(Math.max(Number(searchParams.get("limit")) || 60, 1), 120);
 
@@ -47,8 +48,8 @@ export async function POST(req: NextRequest) {
   const rateCheck = await apiLimiter.middleware(req);
   if (rateCheck) return rateCheck;
 
-  const session = await auth();
-  if (!session?.user?.id) {
+  const userId = await resolveUserId();
+  if (!userId) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 
@@ -78,23 +79,23 @@ export async function POST(req: NextRequest) {
         select: { ownerId: true },
       });
       if (!channel) return NextResponse.json({ error: "Channel not found" }, { status: 404 });
-      if (channel.ownerId !== session.user.id) {
+      if (channel.ownerId !== userId) {
         return NextResponse.json({ error: "Only the channel owner can post to it" }, { status: 403 });
       }
     }
 
     const story = await prisma.story.create({
       data: {
-        userId: session.user.id,
+        userId,
         channelId,
         mediaUrl,
         mediaType,
         caption,
         expiresAt: new Date(Date.now() + STORY_TTL_MS),
       },
-      select: storySelect(session.user.id),
+      select: storySelect(userId),
     });
-    return NextResponse.json({ story: toStoryItem(story, session.user.id) });
+    return NextResponse.json({ story: toStoryItem(story, userId) });
   } catch {
     return NextResponse.json({ error: "Failed to create story" }, { status: 500 });
   }

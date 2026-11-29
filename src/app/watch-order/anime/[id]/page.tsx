@@ -7,7 +7,7 @@ import { buildWatchOrder } from "@/lib/watch-order";
 import AnimeWatchOrder from "./AnimeWatchOrder";
 import AnimeUnavailableCard from "@/components/AnimeUnavailableCard";
 
-const BASE_URL = process.env.NEXT_PUBLIC_BASE_URL || "https://zyverse.in";
+const BASE_URL = process.env.NEXT_PUBLIC_SOCIAL_BASE_URL || "https://zyverse.in";
 
 // Next.js only enables on-demand ISR for a dynamic segment when
 // `generateStaticParams` exists. Empty array => no build-time prerender, but

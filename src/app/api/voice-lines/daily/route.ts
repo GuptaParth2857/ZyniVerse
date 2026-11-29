@@ -6,6 +6,6 @@ export async function GET() {
   return NextResponse.json(
     { line },
     // Quote changes once a day; let the CDN serve it to everyone.
-    { headers: { "Cache-Control": "public, s-maxage=3600, stale-while-revalidate=86400" } }
+    { headers: { "Cache-Control": "public, s-maxage=604800, stale-while-revalidate=2592000" } }
   );
 }

@@ -5,9 +5,9 @@ import LightNovelBrowseClient from "./client";
 // ISR: server-render the first Trending tab (covers land in the HTML, like
 // /manga). An AniList hiccup degrades to an empty grid which the client
 // immediately refetches.
-export const revalidate = 172800; // 12 hours (was 6 hours)
+export const revalidate = 604800; // 7 days - capped to stay inside the ISR write budget
 
-const BASE_URL = process.env.NEXT_PUBLIC_BASE_URL || "https://zyverse.in";
+const BASE_URL = process.env.NEXT_PUBLIC_SOCIAL_BASE_URL || "https://zyverse.in";
 
 export const metadata: Metadata = {
   title: "Light Novel Tracker — Track Your Reading",

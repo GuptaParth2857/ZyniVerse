@@ -1,5 +1,6 @@
 export const CURATOR = {
   username: "Parth Gupta",
-  avatar:
-    "https://qpcafkrtnlokzshrmsnf.supabase.co/storage/v1/object/public/profiles/avatars/5db39065-4703-4b90-af64-c99c014164eb.jpg",
+  // The old hardcoded avatar pointed at the retired Supabase project; use the
+  // local brand mark instead of sending every blog card to a dead origin.
+  avatar: "/zyniverse-logo-3d.png",
 } as const;

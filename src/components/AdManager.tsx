@@ -3,7 +3,7 @@
 import { useState, useEffect, useCallback } from "react";
 import type { AdPlacement } from "@/lib/ads";
 
-const PLACEMENT_TYPES: AdPlacement["type"][] = ["native", "banner", "sidebar", "in-content", "footer", "socialbar"];
+const PLACEMENT_TYPES: AdPlacement["type"][] = ["native", "banner", "sidebar", "in-content", "footer", "socialbar", "interstitial"];
 const NETWORKS: AdPlacement["network"][] = ["adsterra", "adsense", "direct"];
 const RENDER_MODES: AdPlacement["renderMode"][] = ["iframe-sync", "native-async", "socialbar-sync", "raw"];
 

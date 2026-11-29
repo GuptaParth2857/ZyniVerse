@@ -11,9 +11,13 @@ import {
   ActivityIndicator,
 } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { Ionicons } from '@expo/vector-icons';
 import { useNavigation, useFocusEffect } from '@react-navigation/native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useTabBarMetrics } from '../hooks/useTabBarHeight';
 import { colors, themed, spacing, fontSize, borderRadius } from '../theme';
+import { alpha, neon, radius } from '../theme/cinematic';
+import AmbientGlow from '../components/cinematic/AmbientGlow';
 import { api } from '../services/api';
 import { Anime, SearchSuggestion } from '../types';
 import AnimeCard, { GRID_CARD_WIDTH } from '../components/AnimeCard';
@@ -52,6 +56,7 @@ const EXPLORE_ITEMS: {
 
 export default function SearchScreen() {
   const insets = useSafeAreaInsets();
+  const { tabBarHeight } = useTabBarMetrics();
   const navigation = useNavigation<any>();
   const { colors, isLaunch } = useTheme();
   const primaryColor = isLaunch ? '#22d3ee' : colors.primary;
@@ -210,7 +215,7 @@ export default function SearchScreen() {
         keyExtractor={(item) => String(item.id)}
         numColumns={2}
         columnWrapperStyle={styles.column}
-        contentContainerStyle={{ paddingBottom: spacing.xxl, paddingHorizontal: spacing.md }}
+        contentContainerStyle={{ paddingBottom: tabBarHeight + 16, paddingHorizontal: spacing.md }}
         renderItem={({ item, index }) => (
           <FadeInView delay={Math.min(index * 40, 320)} offset={12} duration={340}>
             <AnimeCard anime={item} width={GRID_CARD_WIDTH} />
@@ -221,9 +226,12 @@ export default function SearchScreen() {
         }}
         onEndReachedThreshold={0.5}
         ListFooterComponent={
-          loadingMore ? (
-            <ActivityIndicator style={{ marginVertical: spacing.md }} color={colors.primary} />
-          ) : null
+          <View>
+            {loadingMore ? (
+              <ActivityIndicator style={{ marginVertical: spacing.md }} color={colors.primary} />
+            ) : null}
+            <AdBanner placement="search-card" />
+          </View>
         }
         keyboardShouldPersistTaps="handled"
       />
@@ -232,15 +240,23 @@ export default function SearchScreen() {
 
   return (
     <View style={[styles.container, { paddingTop: insets.top + spacing.sm, backgroundColor: colors.background }]}>
+      <AmbientGlow tint={primaryColor} tintAlt={neon.magenta} intensity={0.85} />
       <FadeInView delay={0} style={styles.header}>
-        <Text style={[styles.title, { color: colors.text }]}>Discover</Text>
-        <TouchableOpacity onPress={() => navigation.navigate('Recommendations')}>
-          <Text style={styles.forYou}>✨ For You</Text>
+        <View>
+          <Text style={[styles.eyebrow, { color: neon.cyan }]}>SEARCH THE UNIVERSE</Text>
+          <Text style={[styles.title, { color: colors.text }]}>Discover</Text>
+        </View>
+        <TouchableOpacity
+          onPress={() => navigation.navigate('Recommendations')}
+          style={[styles.forYou, { borderColor: alpha(primaryColor, 0.4), backgroundColor: alpha(primaryColor, 0.12) }]}
+        >
+          <Ionicons name="sparkles" size={13} color={primaryColor} />
+          <Text style={[styles.forYouText, { color: primaryColor }]}>For You</Text>
         </TouchableOpacity>
       </FadeInView>
 
       <FadeInView delay={60} style={styles.searchBar}>
-        <Text style={styles.searchIcon}>🔍</Text>
+        <Ionicons name="search" size={19} color={primaryColor} style={styles.searchIcon} />
         <TextInput
           style={styles.input}
           placeholder="Search anime, movies, OVAs…"
@@ -298,13 +314,10 @@ export default function SearchScreen() {
       {!showingSuggestions && !searched && (
         <ScrollView
           style={{ flex: 1 }}
-          contentContainerStyle={{ paddingBottom: spacing.xxl }}
+          contentContainerStyle={{ paddingBottom: tabBarHeight + 16 }}
           keyboardShouldPersistTaps="handled"
           showsVerticalScrollIndicator={false}
         >
-          <FadeInView delay={0}>
-            <AdBanner placement="search-card" />
-          </FadeInView>
           {history.length > 0 && (
             <FadeInView delay={60} style={styles.section}>
               <View style={styles.sectionHeader}>
@@ -406,6 +419,9 @@ export default function SearchScreen() {
               </View>
             </FadeInView>
           )}
+
+          {/* Adsterra Sponsored Ad — at the bottom of the suggestions page. */}
+          <AdBanner placement="search-card" />
         </ScrollView>
       )}
 
@@ -424,35 +440,38 @@ const styles = themed(() => ({
     alignItems: 'center',
     justifyContent: 'space-between',
     paddingHorizontal: spacing.md,
-    marginBottom: spacing.sm,
+    marginBottom: spacing.md,
   },
+  eyebrow: { fontSize: 9.5, fontWeight: '900', letterSpacing: 1.5 },
   title: {
     color: colors.text,
     fontSize: fontSize.xxl,
     fontWeight: '800',
+    marginTop: 2,
   },
   forYou: {
-    color: colors.primary,
-    fontSize: fontSize.sm,
-    fontWeight: '700',
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    borderWidth: 1,
+    borderRadius: borderRadius.full,
+    paddingHorizontal: 12,
+    paddingVertical: 7,
   },
+  forYouText: { fontSize: 11, fontWeight: '800' },
   searchBar: {
     flexDirection: 'row',
     alignItems: 'center',
     marginHorizontal: spacing.md,
     marginBottom: spacing.sm,
     paddingHorizontal: spacing.md,
-    height: 46,
-    borderRadius: borderRadius.md,
-    backgroundColor: colors.surface,
-    borderWidth: 0.5,
-    borderColor: colors.border,
+    height: 50,
+    borderRadius: radius.card,
+    backgroundColor: alpha(colors.surface, 0.88),
+    borderWidth: 1,
+    borderColor: alpha(neon.cyan, 0.28),
   },
-  searchIcon: {
-    color: colors.textDim,
-    fontSize: 18,
-    marginRight: spacing.sm,
-  },
+  searchIcon: { marginRight: spacing.sm },
   input: {
     flex: 1,
     color: colors.text,

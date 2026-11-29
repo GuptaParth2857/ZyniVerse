@@ -101,7 +101,13 @@ function SearchInner() {
   const genre = searchParams.get("genre") || "";
   const genre2 = searchParams.get("genre2") || "";
   const genreOp = searchParams.get("genreOp") || "AND";
-  const sort = searchParams.get("sort") || "POPULARITY_DESC";
+  const requestedSort = searchParams.get("sort");
+  // Sort must never decide the layout: /search and /search?sort=TRENDING_DESC
+  // share the same landing design, only the deck order changes.
+  const sort = SORT_OPTIONS.some((o) => o.value === requestedSort)
+    ? (requestedSort as string)
+    : "POPULARITY_DESC";
+  const gridView = searchParams.get("view") === "grid";
   const type = searchParams.get("type") || "ANIME";
   const format = searchParams.get("format") || "";
   const statusFilter = searchParams.get("status") || "";
@@ -197,14 +203,24 @@ function SearchInner() {
     !yearFrom &&
     !yearTo &&
     !studioName &&
-    sort === "POPULARITY_DESC";
+    !gridView;
 
   useEffect(() => {
     if (!isLanding) return;
-    getPopular(24)
-      .then(setPopularAnime)
+    let cancelled = false;
+    const load =
+      sort === "POPULARITY_DESC"
+        ? getPopular(24)
+        : searchMedia({ sort, type: "ANIME", perPage: 24 }).then((r) => r.media);
+    load
+      .then((items) => {
+        if (!cancelled) setPopularAnime(items);
+      })
       .catch(() => {});
-  }, [isLanding]);
+    return () => {
+      cancelled = true;
+    };
+  }, [isLanding, sort]);
 
   useEffect(() => {
     if (query && query.length > 1) {
@@ -380,12 +396,14 @@ function SearchInner() {
   );
 
   useEffect(() => {
+    // The landing deck has its own source; do not pay for a second grid query.
+    if (isLanding) return;
     // eslint-disable-next-line react-hooks/set-state-in-effect
     setPage(1);
     setAnimeResults([]);
     setMangaResults([]);
     runSearch(1);
-  }, [runSearch]);
+  }, [runSearch, isLanding]);
 
   const updateParam = useCallback(
     (key: string, value: string) => {
@@ -860,7 +878,7 @@ function SearchInner() {
                     </RevealLabel>
                     <RevealTitle
                       as="h2"
-                      text="Most Popular"
+                      text={SORT_OPTIONS.find((s) => s.value === sort)?.label ?? "Most Popular"}
                       className="font-display text-3xl font-black sm:text-5xl tracking-tight"
                       delay={0.05}
                     />
@@ -869,7 +887,7 @@ function SearchInner() {
                     </p>
                   </div>
                   <Link
-                    href="/search?sort=POPULARITY_DESC"
+                    href={`/search?view=grid&sort=${encodeURIComponent(sort)}`}
                     className="srch-viewall shrink-0 text-xs uppercase tracking-wider text-[var(--color-mute)] hover:text-white transition-colors"
                   >
                     View all

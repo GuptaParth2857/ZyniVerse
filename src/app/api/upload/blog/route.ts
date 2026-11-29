@@ -38,7 +38,7 @@ export async function POST(req: NextRequest) {
 
     const { error: uploadError } = await supabase.storage
       .from(BUCKET)
-      .upload(path, file, { upsert: false, contentType: validated.mimeType, cacheControl: '31536000' });
+      .upload(path, file, { upsert: false, contentType: validated.mimeType, cacheControl: 'max-age=31536000, immutable' });
 
     if (uploadError) {
       console.error("[/api/upload/blog] Supabase error:", uploadError);

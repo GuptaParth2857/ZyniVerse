@@ -12,7 +12,7 @@ export async function GET(req: NextRequest) {
   try {
     const data = await getPopularCharacters(page, perPage);
     return Response.json(data, {
-      headers: { "Cache-Control": "public, s-maxage=300, stale-while-revalidate=600" },
+      headers: { "Cache-Control": "public, s-maxage=604800, stale-while-revalidate=2592000" },
     });
   } catch (err) {
     // Degraded only for this one key — the stale-cache lookup inside getPopularCharacters

@@ -15,6 +15,7 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useFocusEffect } from '@react-navigation/native';
 import { useTheme } from '../hooks/useTheme';
+import { useReducedMotion } from '../hooks/useReducedMotion';
 import { api } from '../services/api';
 import { TvChannelEntry, TvTimeSlot } from '../types';
 import ScreenHeader from '../components/ScreenHeader';
@@ -28,16 +29,10 @@ import { localChannelLogo } from '../utils/channelLogos';
 
 const TV_DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 const IST_OFFSET_MS = 5.5 * 60 * 60 * 1000;
-const SOURCE_LABELS: Record<string, string> = {
-  epg: 'epg.pw',
-  live: 'AniList',
-  fallback: 'Offline guide',
-  empty: 'No source',
-};
 const { width: SCREEN_WIDTH } = Dimensions.get('window');
 const TILE_WIDTH = (SCREEN_WIDTH - spacing.md * 2 - 10) / 2;
 
-/** epg.pw and AniList both publish IST slots, so the phone clock must be IST too. */
+/** Guide slots are published in IST, so the phone clock must be IST too. */
 function istNow() {
   return new Date(Date.now() + IST_OFFSET_MS);
 }
@@ -71,10 +66,6 @@ function formatDayDate(dayName: string): string {
   const d = dateForDay(dayName);
   const month = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
   return `${d.getUTCDate()} ${month[d.getUTCMonth()]}`;
-}
-
-function sourceLabel(entry: TvChannelEntry): string {
-  return entry.sourceLabel || SOURCE_LABELS[entry.source || 'empty'] || 'Live guide';
 }
 
 function nowMinutes() {
@@ -123,7 +114,12 @@ function slotProgress(slot: TvTimeSlot | null): number {
 
 function LiveDot({ color, size = 8 }: { color: string; size?: number }) {
   const pulse = useRef(new Animated.Value(0)).current;
+  const reducedMotion = useReducedMotion();
   useEffect(() => {
+    if (reducedMotion) {
+      pulse.setValue(0);
+      return;
+    }
     const loop = Animated.loop(
       Animated.sequence([
         Animated.timing(pulse, { toValue: 1, duration: 850, useNativeDriver: true }),
@@ -132,7 +128,7 @@ function LiveDot({ color, size = 8 }: { color: string; size?: number }) {
     );
     loop.start();
     return () => loop.stop();
-  }, [pulse]);
+  }, [pulse, reducedMotion]);
   return (
     <View style={{ width: size, height: size, alignItems: 'center', justifyContent: 'center' }}>
       <Animated.View
@@ -154,13 +150,18 @@ function LiveDot({ color, size = 8 }: { color: string; size?: number }) {
 /** Animated skeleton used while the first grid loads. */
 function Skeleton({ colors }: { colors: any }) {
   const shimmer = useRef(new Animated.Value(0)).current;
+  const reducedMotion = useReducedMotion();
   useEffect(() => {
+    if (reducedMotion) {
+      shimmer.setValue(0);
+      return;
+    }
     const loop = Animated.loop(
       Animated.timing(shimmer, { toValue: 1, duration: 1100, useNativeDriver: true })
     );
     loop.start();
     return () => loop.stop();
-  }, [shimmer]);
+  }, [reducedMotion, shimmer]);
 
   return (
     <View style={{ paddingHorizontal: spacing.md, gap: 10, marginTop: spacing.md }}>
@@ -391,18 +392,6 @@ export default function TVGuideScreen() {
     [channels]
   );
 
-  const sourceSummary = useMemo(() => {
-    const counts: Record<string, number> = {};
-    for (const entry of visible) {
-      const label = sourceLabel(entry);
-      counts[label] = (counts[label] || 0) + 1;
-    }
-    return Object.entries(counts)
-      .sort((a, b) => b[1] - a[1])
-      .map(([label, count]) => `${label} ${count}`)
-      .join(' · ');
-  }, [visible]);
-
   const onRefresh = () => {
     setRefreshing(true);
     load(day);
@@ -424,10 +413,6 @@ export default function TVGuideScreen() {
         emoji="📺"
         accent={tint}
       />
-      <View style={{ paddingHorizontal: spacing.md }}>
-        <AdBanner placement="tv-guide" size="banner" />
-      </View>
-
       <ScrollView
         showsVerticalScrollIndicator={false}
         contentContainerStyle={{ paddingBottom: insets.bottom + 40 }}
@@ -461,9 +446,7 @@ export default function TVGuideScreen() {
             <Text style={[styles.heroTitle, { color: colors.text }]}>What’s on right now</Text>
             <Text style={[styles.heroSub, { color: colors.textMuted }]}>
               {totalSlots > 0
-                ? `${channels.length} channels · ${totalSlots} airings · ${
-                    sourceSummary || (offline ? 'offline guide' : 'Live TV')
-                  }`
+                ? `${channels.length} channels · ${totalSlots} airings · ${offline ? 'offline guide' : 'Live TV'}`
                 : 'Loading the live guide…'}
             </Text>
             <View style={styles.heroStats}>
@@ -764,7 +747,7 @@ export default function TVGuideScreen() {
                             { color: entry.source === 'fallback' ? colors.warning : colors.textDim },
                           ]}
                         >
-                          {sourceLabel(entry)} · {count}
+                          Live guide · {count}
                         </Text>
                         <Text style={[styles.tileOpen, { color: brand }]}>Open ›</Text>
                       </View>
@@ -775,6 +758,11 @@ export default function TVGuideScreen() {
             </View>
           </>
         )}
+
+        {/* Adsterra Sponsored Ad — at the bottom of the guide. */}
+        <View style={{ paddingHorizontal: spacing.md }}>
+          <AdBanner placement="tv-guide" size="banner" />
+        </View>
       </ScrollView>
 
       {/* Channel sheet */}
@@ -797,8 +785,7 @@ export default function TVGuideScreen() {
                       {activeChannel.channel.name}
                     </Text>
                     <Text style={[styles.sheetMeta, { color: colors.textMuted }]} numberOfLines={1}>
-                      {activeChannel.schedule?.day} · {activeChannel.schedule?.slots?.length || 0} shows ·{' '}
-                      {sourceLabel(activeChannel)}
+                      {activeChannel.schedule?.day} · {activeChannel.schedule?.slots?.length || 0} shows
                     </Text>
                     {!!activeChannel.channel.dthNumbers && (
                       <Text style={[styles.sheetMeta, { color: colors.textDim }]} numberOfLines={1}>

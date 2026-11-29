@@ -1,11 +1,17 @@
 import React, { useEffect, useRef } from 'react';
 import { Animated, Easing, StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
 import { colors, borderRadius, spacing } from '../theme';
+import { useReducedMotion } from '../hooks/useReducedMotion';
 
 function useShimmer() {
   const opacity = useRef(new Animated.Value(0.45)).current;
+  const reducedMotion = useReducedMotion();
 
   useEffect(() => {
+    if (reducedMotion) {
+      opacity.setValue(0.62);
+      return;
+    }
     const loop = Animated.loop(
       Animated.sequence([
         Animated.timing(opacity, {
@@ -24,7 +30,7 @@ function useShimmer() {
     );
     loop.start();
     return () => loop.stop();
-  }, [opacity]);
+  }, [opacity, reducedMotion]);
 
   return opacity;
 }

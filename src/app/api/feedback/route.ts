@@ -52,7 +52,7 @@ export async function GET(req: NextRequest) {
       select: { id: true, type: true, message: true, page: true, createdAt: true },
     });
 
-    return NextResponse.json({ feedbacks }, { headers: { "Cache-Control": "public, s-maxage=300, stale-while-revalidate=600" } });
+    return NextResponse.json({ feedbacks }, { headers: { "Cache-Control": "public, s-maxage=604800, stale-while-revalidate=2592000" } });
   } catch {
     return NextResponse.json({ error: "Failed to fetch feedback" }, { status: 500 });
   }

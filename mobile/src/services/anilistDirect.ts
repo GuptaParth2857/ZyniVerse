@@ -8,12 +8,52 @@
  */
 
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { dubTitleKey } from '../utils/dub-title';
 
 const ANILIST_GQL = 'https://graphql.anilist.co';
 const DEFAULT_TIMEOUT = 12000;
 const DIRECT_CACHE_PREFIX = 'zt_direct_v1_';
 const DIRECT_FRESH_MS = 6 * 60 * 60 * 1000;
 const DIRECT_STALE_MS = 7 * 24 * 60 * 60 * 1000;
+
+/**
+ * AniList throttles bursts hard (HTTP 429). Poster repair used to fire dozens
+ * of title searches at once, which then broke unrelated search screens. All
+ * direct reads now share one polite queue, and a 429 cools every caller down
+ * instead of hammering the endpoint again.
+ */
+const MIN_REQUEST_GAP_MS = 700;
+let lastRequestAt = 0;
+let cooldownUntil = 0;
+let requestQueue: Promise<unknown> = Promise.resolve();
+
+/** Typed so callers never turn a throttle into a permanent "no results" cache. */
+export class AniListRateLimitError extends Error {
+  readonly retryAfterMs: number;
+
+  constructor(retryAfterMs: number) {
+    super('AniList rate limit reached');
+    this.name = 'AniListRateLimitError';
+    this.retryAfterMs = retryAfterMs;
+  }
+}
+
+function scheduled<T>(run: () => Promise<T>): Promise<T> {
+  const task = requestQueue.then(async () => {
+    if (Date.now() < cooldownUntil) {
+      throw new AniListRateLimitError(cooldownUntil - Date.now());
+    }
+    const wait = Math.max(0, lastRequestAt + MIN_REQUEST_GAP_MS - Date.now());
+    if (wait > 0) await new Promise((resolve) => setTimeout(resolve, wait));
+    lastRequestAt = Date.now();
+    return run();
+  });
+  requestQueue = task.then(
+    () => undefined,
+    () => undefined
+  );
+  return task;
+}
 
 const MEDIA_FIELDS = `
   id
@@ -50,6 +90,46 @@ const MEDIA_FIELDS = `
   nextAiringEpisode { airingAt episode timeUntilAiring }
   externalLinks { site url type language }
   streamingEpisodes { title url site thumbnail }
+`;
+
+/** Fields the website already queries for an anime detail page. */
+const ANIME_DETAIL_FIELDS = `
+  ${MEDIA_FIELDS}
+  staff(sort: ID, perPage: 20) {
+    edges {
+      role
+      node { id name { full native } languageV2 image { large medium } }
+    }
+  }
+  relations {
+    edges {
+      id
+      relationType(version: 2)
+      node {
+        id idMal
+        title { romaji english native userPreferred }
+        coverImage { extraLarge large medium color }
+        format status episodes chapters volumes averageScore popularity type
+        startDate { year month day }
+        siteUrl
+      }
+    }
+  }
+  rankings { id rank type format year season allTime context }
+  recommendations(sort: RATING_DESC, perPage: 12) {
+    edges {
+      node {
+        id rating
+        mediaRecommendation {
+          id
+          title { romaji english native userPreferred }
+          coverImage { extraLarge large medium }
+          format episodes chapters volumes averageScore popularity type
+        }
+      }
+    }
+  }
+  stats { scoreDistribution { score amount } statusDistribution { status amount } }
 `;
 
 /**
@@ -106,34 +186,61 @@ function buildPageQuery(params: {
 }
 
 async function gql<T = any>(query: string, variables: Record<string, unknown>): Promise<T> {
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), DEFAULT_TIMEOUT);
-  try {
-    const res = await fetch(ANILIST_GQL, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
-      body: JSON.stringify({ query, variables }),
-      signal: controller.signal,
-    });
-    if (!res.ok) throw new Error(`AniList ${res.status}`);
-    const json = await res.json();
-    if (json?.errors?.length) throw new Error(json.errors[0]?.message || 'AniList error');
-    return json?.data as T;
-  } finally {
-    clearTimeout(timer);
-  }
+  return scheduled(async () => {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), DEFAULT_TIMEOUT);
+    try {
+      const res = await fetch(ANILIST_GQL, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+        body: JSON.stringify({ query, variables }),
+        signal: controller.signal,
+      });
+      if (res.status === 429) {
+        const retryAfter = Number(res.headers.get('Retry-After'));
+        const retryAfterMs = Math.min(90_000, Math.max(10_000,
+          Number.isFinite(retryAfter) && retryAfter > 0 ? retryAfter * 1000 : 45_000
+        ));
+        cooldownUntil = Date.now() + retryAfterMs;
+        throw new AniListRateLimitError(retryAfterMs);
+      }
+      if (!res.ok) throw new Error(`AniList ${res.status}`);
+      const json = await res.json();
+      if (json?.errors?.length) {
+        const message = String(json.errors[0]?.message || 'AniList error');
+        if (/too many requests|rate limit/i.test(message)) {
+          cooldownUntil = Date.now() + 45_000;
+          throw new AniListRateLimitError(45_000);
+        }
+        throw new Error(message);
+      }
+      return json?.data as T;
+    } finally {
+      clearTimeout(timer);
+    }
+  });
 }
 
-async function cachedDirect<T>(key: string, fetcher: () => Promise<T>, ttlMs = DIRECT_FRESH_MS): Promise<T> {
+/**
+ * Positive results get the normal stale window. "Not found" results get only a
+ * short negative TTL: an AniList 429 or a temporary miss must never become a
+ * permanent blank poster.
+ */
+async function cachedDirect<T>(
+  key: string,
+  fetcher: () => Promise<T>,
+  ttlMs = DIRECT_FRESH_MS,
+  negativeTtlMs = 0
+): Promise<T> {
   const storageKey = `${DIRECT_CACHE_PREFIX}${key}`;
   let cached: T | null = null;
   try {
     const raw = await AsyncStorage.getItem(storageKey);
     if (raw) {
       const parsed = JSON.parse(raw) as { t: number; v: T };
-      if (Date.now() - parsed.t <= (ttlMs > DIRECT_STALE_MS ? ttlMs : DIRECT_STALE_MS)) {
-        cached = parsed.v;
-      }
+      const isEmpty = parsed.v === null || parsed.v === undefined;
+      const allowedAge = isEmpty ? negativeTtlMs : Math.min(Math.max(ttlMs, DIRECT_FRESH_MS), DIRECT_STALE_MS);
+      if (allowedAge > 0 && Date.now() - parsed.t <= allowedAge) cached = parsed.v;
     }
   } catch {
     cached = null;
@@ -142,13 +249,17 @@ async function cachedDirect<T>(key: string, fetcher: () => Promise<T>, ttlMs = D
   const network = (async () => {
     const value = await fetcher();
     try {
-      await AsyncStorage.setItem(storageKey, JSON.stringify({ t: Date.now(), v: value }));
+      const isEmpty = value === null || value === undefined;
+      if (!isEmpty || negativeTtlMs > 0) {
+        await AsyncStorage.setItem(storageKey, JSON.stringify({ t: Date.now(), v: value }));
+      }
     } catch {
       // Cache is best-effort; a full store must never break the screen.
     }
     return value;
   })();
 
+  // No usable cache: surface the real error so the screen can offer a retry.
   if (cached === null) return network;
   const first = await Promise.race([
     network.then(
@@ -342,14 +453,21 @@ export async function directGenres(): Promise<string[]> {
   });
 }
 
-export async function directSearch(query: string) {
+export async function directSearch(query: string, options: { format?: string } = {}) {
+  const withFormat = !!options.format;
   const data = await gql<{ Page: { media: any[] } }>(
-    `query ($s: String) {
+    `query ($s: String${withFormat ? ', $format: MediaFormat' : ''}) {
       Page(page: 1, perPage: 20) {
-        media(search: $s, sort: SEARCH_MATCH, isAdult: false) { ${MEDIA_FIELDS} }
+        media(
+          search: $s
+          type: ANIME
+          sort: SEARCH_MATCH
+          isAdult: false
+          ${withFormat ? 'format: $format' : ''}
+        ) { ${MEDIA_FIELDS} }
       }
     }`,
-    { s: query }
+    withFormat ? { s: query, format: options.format } : { s: query }
   );
   return data?.Page?.media || [];
 }
@@ -364,93 +482,186 @@ export async function directBatch(ids: number[]): Promise<any[]> {
   return data?.Page?.media || [];
 }
 
-/** "Where to watch" data used by the detail screen, straight from AniList. */
-export async function directStreamingData(id: number): Promise<{
-  title?: string;
-  links: Array<{ site?: string | null; url: string }>;
-  episodes: Array<{ title?: string | null; site?: string | null; url: string }>;
-}> {
+/**
+ * One queued detail request with the website's fields. This replaces the old
+ * direct fetch that bypassed the shared AniList cooldown entirely.
+ */
+export async function directAnimeDetail(id: number): Promise<any | null> {
+  const mediaId = Number(id);
+  if (!Number.isInteger(mediaId) || mediaId <= 0) return null;
   const data = await gql<{ Media: any }>(
-    `query ($id: Int) {
-      Media(id: $id) {
-        id
-        title { romaji english userPreferred }
-        externalLinks { site url }
-        streamingEpisodes { title site url }
-      }
-    }`,
-    { id }
+    `query ($id: Int) { Media(id: $id, type: ANIME) { ${ANIME_DETAIL_FIELDS} } }`,
+    { id: mediaId }
   );
-  const media = data?.Media;
-  if (!media) throw new Error('Anime not found');
-  return {
-    title: media.title?.english || media.title?.romaji || media.title?.userPreferred || undefined,
-    links: (media.externalLinks || []).filter((l: any) => !!l?.url),
-    episodes: (media.streamingEpisodes || []).filter((e: any) => !!e?.url),
-  };
+  return data?.Media || null;
+}
+
+const TITLE_LOOKUPS = new Map<string, Promise<any | null>>();
+
+async function searchMediaByTitle(
+  search: string,
+  format?: string
+): Promise<any | null> {
+  // Dub rows mix "the Movie", release years and scraped suffixes into titles.
+  // One strict query is normally enough; the cleaned fallback only runs when
+  // the first search cannot be matched confidently.
+  const variants = [
+    search,
+    search
+      .replace(/\b(?:movie|film)\b/gi, ' ')
+      .replace(/\b(?:19|20)\d{2}\b/g, ' ')
+      .replace(/\s+/g, ' ')
+      .trim(),
+  ].filter((value, index, all) => value && all.indexOf(value) === index);
+
+  for (const variant of variants) {
+    const needle = dubTitleKey(variant);
+    if (needle.length < 3) continue;
+
+    const withFormat = !!format;
+    const data = await gql<{ Page: { media: any[] } }>(
+      `query ($search: String${withFormat ? ', $format: MediaFormat' : ''}) {
+        Page(page: 1, perPage: 8) {
+          media(
+            search: $search
+            type: ANIME
+            isAdult: false
+            sort: SEARCH_MATCH
+            ${withFormat ? 'format: $format' : ''}
+          ) {
+            id
+            title { romaji english native userPreferred }
+            coverImage { extraLarge large medium color }
+          }
+        }
+      }`,
+      withFormat ? { search: variant, format } : { search: variant }
+    );
+    const media = data?.Page?.media || [];
+    if (media.length === 0) continue;
+
+    const candidates = media.map((item: any) => ({
+      item,
+      titles: [
+        item?.title?.english,
+        item?.title?.romaji,
+        item?.title?.native,
+        item?.title?.userPreferred,
+      ]
+        .map((title) => dubTitleKey(title))
+        .filter(Boolean),
+    }));
+
+    // Never guess from the first AniList result. Dub Hub titles often contain a
+    // language/season suffix; a wrong id sends users to a different anime and
+    // breaks filler lookup. Only exact or unique, confident matches are used.
+    const exact = candidates.find((entry) => entry.titles.includes(needle));
+    if (exact) return exact.item;
+
+    const partial = candidates.filter((entry) =>
+      entry.titles.some(
+        (title) => title.length >= 5 && needle.length >= 5 && (title.includes(needle) || needle.includes(title))
+      )
+    );
+    const unique = Array.from(new Map(partial.map((entry) => [entry.item?.id, entry])).values());
+    if (unique.length === 1) return unique[0].item;
+  }
+  return null;
 }
 
 /**
  * Cover art lookup for scraped dub-catalog rows that have no AniList id.
- * The catalog title is used as the search term; the closest AniList result
- * supplies a reliable CDN poster instead of a hotlink-blocked WordPress image.
+ * Results are cached and in-flight calls are deduplicated: many cards can ask
+ * for the same title at once without burning through AniList's rate limit.
  */
-export async function directMediaByTitle(title: string): Promise<any | null> {
+export async function directMediaByTitle(
+  title: string,
+  options: { format?: string } = {}
+): Promise<any | null> {
   const search = (title || '').trim().slice(0, 120);
-  if (!search) return null;
-  const data = await gql<{ Page: { media: any[] } }>(
-    `query ($search: String) {
-      Page(page: 1, perPage: 5) {
-        media(search: $search, type: ANIME, isAdult: false, sort: SEARCH_MATCH) {
+  const format = options.format;
+  const normalized = dubTitleKey(search);
+  if (!normalized) return null;
+
+  const key = `cover_title_${format || 'any'}_${normalized.slice(0, 80)}`;
+  const pending = TITLE_LOOKUPS.get(key);
+  if (pending) return pending;
+
+  const task = cachedDirect(
+    key,
+    () => searchMediaByTitle(search, format),
+    12 * 60 * 60 * 1000,
+    2 * 60 * 1000
+  ).then(
+    (value) => {
+      TITLE_LOOKUPS.delete(key);
+      return value;
+    },
+    (error) => {
+      TITLE_LOOKUPS.delete(key);
+      throw error;
+    }
+  );
+  TITLE_LOOKUPS.set(key, task);
+  return task;
+}
+
+/**
+ * Exact cover lookup for editorial dub rows that already carry a MAL id.
+ * Prefer this over title search: it cannot pick a similarly named series.
+ */
+export async function directMediaByMalId(idMal: number): Promise<any | null> {
+  const id = Number(idMal);
+  if (!Number.isInteger(id) || id <= 0) return null;
+  return cachedDirect(`mal_${id}`, async () => {
+    const data = await gql<{ Media: any }>(
+      `query ($idMal: Int) {
+        Media(idMal: $idMal, type: ANIME, isAdult: false) {
           id
+          idMal
           title { romaji english native userPreferred }
           coverImage { extraLarge large medium color }
         }
+      }`,
+      { idMal: id }
+    );
+    return data?.Media || null;
+  }, 7 * 24 * 60 * 60 * 1000, 2 * 60 * 1000);
+}
+
+/**
+ * Public AniList anime list, read directly from AniList's GraphQL endpoint.
+ * Private lists are invisible here by design; the app never asks for an
+ * AniList token and never proxies this through the website.
+ */
+export async function directPublicAnimeList(username: string, perPage = 50): Promise<any[]> {
+  const userName = (username || '').trim().replace(/^@/, '').slice(0, 50);
+  if (!userName) throw new Error('Enter an AniList username');
+  const limit = Math.max(1, Math.min(50, Number(perPage) || 50));
+  const data = await gql<{ Page: { mediaList: any[] } }>(
+    `query ($userName: String, $perPage: Int) {
+      Page(page: 1, perPage: $perPage) {
+        mediaList(userName: $userName, type: ANIME, sort: UPDATED_TIME_DESC) {
+          status
+          progress
+          score
+          media {
+            id
+            idMal
+            type
+            isAdult
+            title { romaji english native userPreferred }
+            coverImage { extraLarge large medium color }
+            episodes
+          }
+        }
       }
     }`,
-    { search }
+    { userName, perPage: limit }
   );
-  const media = data?.Page?.media || [];
-  if (media.length === 0) return null;
-
-  const norm = (value?: string | null) =>
-    (value || '')
-      .replace(
-        /\s*\((?:Hindi|Tamil|Telugu|Kannada|Malayalam|Bengali|Marathi|English|Dub(?:bed)?|Movie|Film|TV|Series|Season\s*\d+|S\d+)[^)]*\)/gi,
-        ' '
-      )
-      .replace(/\b(?:hindi|tamil|telugu|kannada|malayalam|bengali|marathi|dubbed|dub|movie|film|tv series|season\s*\d+|s\d+)\b/gi, ' ')
-      .toLowerCase()
-      .replace(/[^a-z0-9]+/g, ' ')
-      .trim();
-  const needle = norm(search);
-  if (needle.length < 3) return null;
-
-  const candidates = media.map((item: any) => ({
-    item,
-    titles: [
-      item?.title?.english,
-      item?.title?.romaji,
-      item?.title?.native,
-      item?.title?.userPreferred,
-    ]
-      .map(norm)
-      .filter(Boolean),
-  }));
-
-  // Never guess from the first AniList result. Dub Hub titles often contain a
-  // language/season suffix; a wrong id sends users to a different anime and
-  // breaks filler lookup. Only exact or unique, confident matches are used.
-  const exact = candidates.find((entry) => entry.titles.includes(needle));
-  if (exact) return exact.item;
-
-  const partial = candidates.filter((entry) =>
-    entry.titles.some(
-      (title) => title.length >= 5 && needle.length >= 5 && (title.includes(needle) || needle.includes(title))
-    )
-  );
-  const unique = Array.from(new Map(partial.map((entry) => [entry.item?.id, entry])).values());
-  return unique.length === 1 ? unique[0].item : null;
+  const list = data?.Page?.mediaList;
+  if (!Array.isArray(list)) throw new Error('No public AniList list found for that username');
+  return list;
 }
 
 const SCHEDULE_MEDIA_FIELDS = `

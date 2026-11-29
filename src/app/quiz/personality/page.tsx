@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { PERSONALITIES, type PersonalityKey } from "@/lib/quiz-personality";
 import QuizPersonality from "@/components/QuizPersonality";
 
-const BASE = process.env.NEXT_PUBLIC_BASE_URL || "https://zyverse.in";
+const BASE = process.env.NEXT_PUBLIC_SOCIAL_BASE_URL || "https://zyverse.in";
 
 type Props = { searchParams: Promise<{ a?: string; n?: string }> };
 

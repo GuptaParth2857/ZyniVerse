@@ -7,7 +7,7 @@ import { prisma } from "@/lib/prisma";
 // invocation; the POST below always reads the DB so a voter sees their own
 // change immediately.
 const CACHE_HEADERS = {
-  "Cache-Control": "public, s-maxage=300, stale-while-revalidate=900",
+  "Cache-Control": "public, s-maxage=604800, stale-while-revalidate=2592000",
 };
 
 // Batched stats read. The anime detail page mounts one CharacterVoteWidget per

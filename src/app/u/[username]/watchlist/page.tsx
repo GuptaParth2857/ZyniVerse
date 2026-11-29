@@ -42,7 +42,7 @@ async function fetchAnimeDetails(mediaIds: number[]): Promise<Map<number, AniLis
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ query, variables: { ids: mediaIds } }),
-      next: { revalidate: 3600 },
+      next: { revalidate: 604800 /* 7d data cache - capped to stay inside the ISR write budget */ },
     });
     const json = await res.json();
     const media = json.data?.Media;
@@ -63,7 +63,7 @@ async function fetchAnimeDetails(mediaIds: number[]): Promise<Map<number, AniLis
             query: `query ($id: Int) { Media(id: $id, type: ANIME) { id title { romaji english native } coverImage { large extraLarge } } }`,
             variables: { id },
           }),
-next: { revalidate: 3600 },
+next: { revalidate: 604800 /* 7d data cache - capped to stay inside the ISR write budget */ },
         });
         const json: AniListResponse = await res.json();
         if (json.data?.Media) map.set(id, json.data.Media);

@@ -9,9 +9,11 @@ import {
   Alert,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useTabBarMetrics } from '../hooks/useTabBarHeight';
 import { useNavigation, useFocusEffect } from '@react-navigation/native';
 import { colors, themed, spacing, fontSize, borderRadius } from '../theme';
 import { useTheme } from '../hooks/useTheme';
+import AmbientGlow from '../components/cinematic/AmbientGlow';
 import { getCurrentUser, api } from '../services/api';
 import {
   Anime,
@@ -29,6 +31,7 @@ import {
 } from '../utils/helpers';
 import { getScreenCache, setScreenCache } from '../utils/screenCache';
 import { openSafeWebUrl } from '../utils/safeLinks';
+import { shareApp } from '../services/share';
 import LoadingSpinner from '../components/LoadingSpinner';
 import FadeInView from '../components/FadeInView';
 import PressableScale from '../components/PressableScale';
@@ -247,6 +250,7 @@ function MoreTab({
     {
       title: 'Your content',
       items: [
+        { icon: '📥', label: 'Import list', sub: 'Bring AniList or MAL history into the app', onPress: () => navigation.navigate('ImportList') },
         { icon: '📚', label: 'Custom lists', sub: `${lists.length} list${lists.length === 1 ? '' : 's'} · create & edit on the website`, onPress: () => openWeb('/lists') },
         { icon: '✨', label: 'Moments', sub: `${moments.length} moment${moments.length === 1 ? '' : 's'} · share anime quotes`, onPress: () => openWeb('/moments') },
         { icon: '🕘', label: 'Watch history', sub: `${recent.length} recent entries from your list`, onPress: () => openWeb('/profile?tab=history') },
@@ -275,6 +279,12 @@ function MoreTab({
         },
         { icon: '🏆', label: 'Leaderboard', sub: 'Top fans this season', onPress: () => navigation.navigate('Leaderboard') },
         { icon: '⚔️', label: 'Challenges', sub: 'Join community challenges', onPress: () => openWeb('/challenges') },
+      ],
+    },
+    {
+      title: 'Share',
+      items: [
+        { icon: '📨', label: 'Invite friends', sub: 'Send the ZyniVerse link to a fellow fan', onPress: () => void shareApp() },
       ],
     },
     {
@@ -331,6 +341,7 @@ function MoreTab({
 
 export default function ProfileScreen() {
   const insets = useSafeAreaInsets();
+  const { tabBarHeight } = useTabBarMetrics();
   const navigation = useNavigation<any>();
   const { colors } = useTheme();
 
@@ -550,8 +561,9 @@ export default function ProfileScreen() {
 
   return (
     <View style={[styles.container, { backgroundColor: colors.background }]}>
+      <AmbientGlow tint={colors.primary || '#22d3ee'} tintAlt="#a855f7" intensity={0.75} />
       <ScrollView
-        contentContainerStyle={{ paddingBottom: insets.bottom + spacing.xxl }}
+        contentContainerStyle={{ paddingBottom: tabBarHeight + 16 }}
         refreshControl={
           <RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.primary} />
         }

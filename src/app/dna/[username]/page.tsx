@@ -7,7 +7,7 @@ import { safeDecode } from "@/lib/url-params";
 import { logError } from "@/lib/logger";
 import DnaExplorer from "@/components/DnaExplorer";
 
-export const revalidate = 172800;
+export const revalidate = 604800; // 7 days - capped to stay inside the ISR write budget
 
 // Next.js only enables on-demand ISR for a dynamic segment when
 // `generateStaticParams` exists. Empty array => no build-time prerender, but

@@ -28,8 +28,9 @@ export function useAuth() {
 
   const register = useCallback(
     async (email: string, username: string, password: string) => {
-      const result = await api.auth.register(email, username, password);
-      setUser(result);
+      // Registration is pending until the emailed verification link is used.
+      await api.auth.register(email, username, password);
+      setUser(null);
     },
     []
   );

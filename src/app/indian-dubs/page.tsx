@@ -19,11 +19,11 @@ import { INDIAN_DUB_GUIDES } from "@/lib/indian-dub-guides";
 import { DUB_PAGES } from "@/lib/dub-page-index";
 import "./indian-dubs.css";
 
-const BASE_URL = process.env.NEXT_PUBLIC_BASE_URL || "https://zyverse.in";
+const BASE_URL = process.env.NEXT_PUBLIC_SOCIAL_BASE_URL || "https://zyverse.in";
 
 // Catalogue and schedule rows come from the synced dub database. One hour keeps
 // ISR churn low; the browser-side sections poll their own public APIs.
-export const revalidate = 3600;
+export const revalidate = 604800; // 7 days - capped to stay inside the ISR write budget
 
 export const metadata: Metadata = {
   title: "Indian Dubs — Hindi, Tamil & Telugu Anime Dub Tracker (2026)",

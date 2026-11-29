@@ -248,8 +248,9 @@
 }
 
 .scoreButton.scoreButton.scoreButtonActive {
-  border-color: color-mix(in srgb, var(--color-cyan) 52%, transparent);
-  box-shadow: 0 8px 18px -12px var(--color-cyan);
+  border-color: #10b981;
+  box-shadow: 0 0 0 2px color-mix(in srgb, #10b981 32%, transparent),
+    0 8px 18px -12px #10b981;
 }
 
 .clearButton {
@@ -260,6 +261,27 @@
 
 .clearButton:hover {
   color: var(--color-magenta);
+}
+
+.saveButton.saveButton {
+  border: 1px solid color-mix(in srgb, #10b981 55%, transparent);
+  border-radius: 0.55rem;
+  background: color-mix(in srgb, #10b981 14%, var(--color-panel));
+  color: #10b981;
+  padding: 0.4rem 0.75rem;
+  font-size: 0.68rem;
+  font-weight: 800;
+  transition: background 0.2s ease, color 0.2s ease, opacity 0.2s ease;
+}
+
+.saveButton.saveButton:hover:not(:disabled) {
+  background: #10b981;
+  color: var(--color-void);
+}
+
+.saveButton.saveButton:disabled {
+  opacity: 0.42;
+  cursor: not-allowed;
 }
 
 .track.track,
@@ -740,6 +762,13 @@
   color: color-mix(in srgb, var(--color-mute) 86%, var(--color-ink));
   font-size: 0.76rem;
   line-height: 1.55;
+}
+
+@media (pointer: coarse) {
+  .scoreButton.scoreButton {
+    min-width: 2rem;
+    min-height: 2rem;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {

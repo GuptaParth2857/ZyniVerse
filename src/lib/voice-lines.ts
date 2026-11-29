@@ -1745,9 +1745,9 @@ function classifyQuote(quote: string): "iconic" | "funny" | "inspiring" | "sad" 
   return "iconic";
 }
 
-async function fetchFromAnimechanRandom(): Promise<VoiceLine[]> {
+async function fetchFromAnimechanRandom(timeoutMs = 5000): Promise<VoiceLine[]> {
   try {
-    const res = await fetch(`${ANIMECHAN_BASE}/random`, { signal: AbortSignal.timeout(5000) });
+    const res = await fetch(`${ANIMECHAN_BASE}/random`, { signal: AbortSignal.timeout(timeoutMs) });
     const data = await res.json();
     if (!data || !data.quote) return [];
     const animeKey = data.anime?.toLowerCase() || "";
@@ -1867,7 +1867,9 @@ export async function getDynamicQuoteOfTheDay(): Promise<VoiceLine> {
   const rng = seededRandom(dateSeed);
 
   try {
-    const apiQuotes = await fetchFromAnimechanRandom();
+    // The homepage widget should not sit on a skeleton for the full upstream
+    // timeout; fall back to the local daily quote quickly if AniChan is slow.
+    const apiQuotes = await fetchFromAnimechanRandom(1200);
     if (apiQuotes.length > 0) {
       const idx = Math.floor(rng() * Math.min(apiQuotes.length, 3));
       return apiQuotes[idx];

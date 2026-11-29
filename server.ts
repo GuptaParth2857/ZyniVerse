@@ -104,6 +104,21 @@ app.prepare().then(() => {
       return;
     }
 
+    // Legacy direct APK URLs: the binaries now live in GitHub Releases, not in
+    // `public/`, so keep old links working without serving 40 MB from Vercel's
+    // origin. next.config.ts has the same redirect for the standard Next server
+    // (Vercel); this covers this custom server, which bypasses Next's router.
+    const apkMatch = /^\/ZyniVerse-([A-Za-z0-9._-]+)\.apk(?:\?|$)/.exec(req.url || "");
+    if (apkMatch) {
+      const version = apkMatch[1];
+      res.writeHead(308, {
+        Location: `https://github.com/devilgamerparth009-collab/ZyniVerse/releases/download/v${version}/ZyniVerse-${version}.apk`,
+        "Cache-Control": "public, max-age=31536000, immutable",
+      });
+      res.end();
+      return;
+    }
+
     if (req.url === "/api/epg") {
       try {
         const entries = Object.entries(JIOTV_CHANNEL_MAP);

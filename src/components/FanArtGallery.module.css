@@ -1,0 +1,268 @@
+/* Fan Art Gallery — visual refresh. Motion stays CSS-only where possible so
+   low-end phones do not pay for a Framer animation on every scroll frame. */
+
+.hero {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  border: 1px solid var(--color-line);
+  border-radius: 28px;
+  background:
+    radial-gradient(70% 130% at 8% -15%, color-mix(in srgb, var(--color-violet) 30%, transparent), transparent 70%),
+    radial-gradient(65% 120% at 92% -8%, color-mix(in srgb, var(--color-magenta) 26%, transparent), transparent 68%),
+    radial-gradient(55% 110% at 50% 115%, color-mix(in srgb, var(--color-cyan) 16%, transparent), transparent 70%),
+    linear-gradient(160deg, color-mix(in srgb, var(--color-panel) 94%, transparent), color-mix(in srgb, var(--color-void) 90%, var(--color-panel)));
+  padding: clamp(2.75rem, 7vw, 5rem) clamp(1.25rem, 5vw, 3.5rem);
+  box-shadow: 0 35px 90px -65px color-mix(in srgb, var(--color-magenta) 90%, transparent);
+}
+
+.hero::before {
+  content: "";
+  position: absolute;
+  inset: -30%;
+  z-index: -1;
+  pointer-events: none;
+  background-image:
+    linear-gradient(to right, color-mix(in srgb, var(--color-cyan) 22%, transparent) 1px, transparent 1px),
+    linear-gradient(to bottom, color-mix(in srgb, var(--color-magenta) 18%, transparent) 1px, transparent 1px);
+  background-size: 46px 46px;
+  opacity: 0.18;
+  transform: rotate(-8deg);
+  animation: gridDrift 22s ease-in-out infinite alternate;
+  -webkit-mask-image: radial-gradient(circle at 50% 40%, #000 8%, transparent 68%);
+  mask-image: radial-gradient(circle at 50% 40%, #000 8%, transparent 68%);
+}
+
+.hero::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  bottom: -9rem;
+  z-index: -1;
+  width: 32rem;
+  height: 15rem;
+  pointer-events: none;
+  border-radius: 9999px;
+  background: radial-gradient(ellipse, color-mix(in srgb, var(--color-cyan) 35%, transparent), transparent 70%);
+  filter: blur(40px);
+  transform: translateX(-50%);
+  animation: glowBreathe 7s ease-in-out infinite;
+}
+
+.heroInner {
+  position: relative;
+  z-index: 2;
+  max-width: 54rem;
+  margin: 0 auto;
+  text-align: center;
+}
+
+.kicker {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin: 0 0 1.1rem;
+  color: var(--color-cyan);
+  font-family: var(--font-mono, monospace);
+  font-size: 0.65rem;
+  font-weight: 800;
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+}
+
+.kicker::before,
+.kicker::after {
+  content: "";
+  width: 1.5rem;
+  height: 1px;
+  background: linear-gradient(90deg, transparent, var(--color-cyan));
+}
+
+.kicker::after {
+  background: linear-gradient(90deg, var(--color-magenta), transparent);
+}
+
+.title {
+  margin: 0;
+  background: linear-gradient(110deg, var(--color-ink) 8%, #a8e9ff 40%, #ff9dcc 70%, var(--color-ink) 96%);
+  background-clip: text;
+  -webkit-background-clip: text;
+  color: transparent;
+  -webkit-text-fill-color: transparent;
+  font-family: var(--font-display, inherit);
+  font-size: clamp(2.4rem, 7.5vw, 4.75rem);
+  font-weight: 900;
+  line-height: 1.02;
+  letter-spacing: -0.045em;
+  filter: drop-shadow(0 12px 38px color-mix(in srgb, var(--color-magenta) 30%, transparent));
+}
+
+.lede {
+  max-width: 39rem;
+  margin: 1.25rem auto 0;
+  color: var(--color-mute);
+  font-size: clamp(0.9rem, 2.4vw, 1.05rem);
+  line-height: 1.7;
+}
+
+.heroActions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 0.75rem;
+  margin-top: 2rem;
+}
+
+.countChip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.55rem;
+  border: 1px solid color-mix(in srgb, var(--color-cyan) 40%, transparent);
+  border-radius: 9999px;
+  background: color-mix(in srgb, var(--color-cyan) 9%, transparent);
+  padding: 0.55rem 1rem;
+  color: var(--color-ink);
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+}
+
+.countDot {
+  width: 0.4rem;
+  height: 0.4rem;
+  border-radius: 9999px;
+  background: var(--color-cyan);
+  box-shadow: 0 0 12px var(--color-cyan);
+  animation: dotPulse 2.4s ease-in-out infinite;
+}
+
+.brush {
+  position: absolute;
+  z-index: 1;
+  width: 9rem;
+  height: 9rem;
+  border-radius: 42% 58% 63% 37% / 55% 41% 59% 45%;
+  pointer-events: none;
+  opacity: 0.32;
+  filter: blur(3px);
+  animation: brushFloat 9s ease-in-out infinite;
+}
+
+.brushOne {
+  top: 12%;
+  left: -3rem;
+  background: linear-gradient(135deg, var(--color-magenta), transparent 72%);
+}
+
+.brushTwo {
+  top: 18%;
+  right: -3.5rem;
+  background: linear-gradient(135deg, var(--color-violet), transparent 72%);
+  animation-delay: -4.5s;
+}
+
+.brushThree {
+  bottom: -4.5rem;
+  left: 38%;
+  background: linear-gradient(135deg, var(--color-cyan), transparent 72%);
+  animation-delay: -2.5s;
+}
+
+.dock {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+}
+
+.dock::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: -35%;
+  width: 70%;
+  height: 1px;
+  background: linear-gradient(90deg, transparent, var(--color-cyan), var(--color-magenta), transparent);
+  opacity: 0.85;
+  animation: dockSweep 7s ease-in-out infinite;
+}
+
+.sortButton {
+  position: relative;
+  overflow: hidden;
+}
+
+.sortButton:focus-visible,
+.search:focus-visible,
+.select:focus-visible {
+  outline: 2px solid var(--color-cyan);
+  outline-offset: 2px;
+}
+
+.grid {
+  display: grid;
+  gap: 1rem;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 15.5rem), 1fr));
+}
+
+.grid > * {
+  min-width: 0;
+}
+
+.doodle {
+  animation: doodleFloat 5s ease-in-out infinite;
+}
+
+.doodleRing {
+  animation: spinSlow 9s linear infinite;
+}
+
+@keyframes gridDrift {
+  from { transform: rotate(-8deg) translate3d(0, 0, 0); }
+  to { transform: rotate(-4deg) translate3d(2%, -2%, 0); }
+}
+
+@keyframes glowBreathe {
+  0%, 100% { opacity: 0.55; transform: translateX(-50%) scale(0.9); }
+  50% { opacity: 1; transform: translateX(-50%) scale(1.12); }
+}
+
+@keyframes dotPulse {
+  0%, 100% { opacity: 0.5; transform: scale(0.85); }
+  50% { opacity: 1; transform: scale(1.2); }
+}
+
+@keyframes brushFloat {
+  0%, 100% { transform: translate3d(0, 0, 0) rotate(0deg) scale(1); }
+  50% { transform: translate3d(1rem, -1.25rem, 0) rotate(14deg) scale(1.08); }
+}
+
+@keyframes dockSweep {
+  0%, 100% { transform: translateX(0); }
+  50% { transform: translateX(95%); }
+}
+
+@keyframes doodleFloat {
+  0%, 100% { transform: translateY(0) rotate(-4deg); }
+  50% { transform: translateY(-10px) rotate(4deg); }
+}
+
+@keyframes spinSlow {
+  to { transform: rotate(360deg); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hero::before,
+  .hero::after,
+  .brush,
+  .countDot,
+  .dock::before,
+  .doodle,
+  .doodleRing {
+    animation: none !important;
+  }
+
+  .brush {
+    opacity: 0.18;
+  }
+}

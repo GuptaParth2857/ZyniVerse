@@ -20,6 +20,6 @@ export async function GET() {
 
   return NextResponse.json(
     { tags: Array.from(tagSet).sort() },
-    { headers: { "Cache-Control": "public, s-maxage=300, stale-while-revalidate=600" } }
+    { headers: { "Cache-Control": "public, s-maxage=604800, stale-while-revalidate=2592000" } }
   );
 }

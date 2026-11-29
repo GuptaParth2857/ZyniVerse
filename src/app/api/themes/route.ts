@@ -63,11 +63,11 @@ export async function GET(request: Request) {
       .map((r) => ({ mediaId: r.id, title: r.title, image: r.image, count: 0 }));
 
     return NextResponse.json({ groups: [...localMatches, ...remoteGroups] }, {
-      headers: { "Cache-Control": "public, s-maxage=300, stale-while-revalidate=600" },
+      headers: { "Cache-Control": "public, s-maxage=604800, stale-while-revalidate=2592000" },
     });
   }
 
   return NextResponse.json({ groups: localGroups }, {
-    headers: { "Cache-Control": "public, s-maxage=300, stale-while-revalidate=600" },
+    headers: { "Cache-Control": "public, s-maxage=604800, stale-while-revalidate=2592000" },
   });
 }

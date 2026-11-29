@@ -9,6 +9,7 @@ import {
 } from 'react-native';
 import { useNavigation } from '@react-navigation/native';
 import { useTheme } from '../hooks/useTheme';
+import { useReducedMotion } from '../hooks/useReducedMotion';
 import { spacing, fontSize, borderRadius } from '../theme';
 import { Anime } from '../types';
 import { animePoster, animeTitle, formatScore, getScoreColor } from '../utils/helpers';
@@ -33,22 +34,30 @@ export default function AnimeCard({ anime, width, compact = false, showScore = t
   const score = anime.averageScore;
 
   const scale = useRef(new Animated.Value(1)).current;
+  const reducedMotion = useReducedMotion();
 
-  const pressIn = () =>
+  const pressIn = () => {
+    if (reducedMotion) return;
     Animated.spring(scale, {
       toValue: 0.95,
       useNativeDriver: true,
       speed: 40,
       bounciness: 0,
     }).start();
+  };
 
-  const pressOut = () =>
+  const pressOut = () => {
+    if (reducedMotion) {
+      scale.setValue(1);
+      return;
+    }
     Animated.spring(scale, {
       toValue: 1,
       useNativeDriver: true,
       speed: 24,
       bounciness: 6,
     }).start();
+  };
 
   return (
     <Animated.View style={{ width: cardWidth, transform: [{ scale }] }}>

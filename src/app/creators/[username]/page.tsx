@@ -5,7 +5,7 @@ import { notFound } from "next/navigation";
 import { prisma } from "@/lib/prisma";
 import { safeDecode } from "@/lib/url-params";
 
-export const revalidate = 172800;
+export const revalidate = 604800; // 7 days - capped to stay inside the ISR write budget
 
 // Next.js only enables on-demand ISR for a dynamic segment when
 // `generateStaticParams` exists. Empty array => no build-time prerender, but
@@ -14,7 +14,7 @@ export function generateStaticParams() {
   return [];
 }
 
-const BASE_URL = process.env.NEXT_PUBLIC_BASE_URL || "https://zyverse.in";
+const BASE_URL = process.env.NEXT_PUBLIC_SOCIAL_BASE_URL || "https://zyverse.in";
 
 interface PageProps {
   params: Promise<{ username: string }>;

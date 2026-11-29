@@ -20,7 +20,7 @@ export const metadata: Metadata = {
  * static result worth reusing.
  */
 // Static shell; GraphExplorer reads query params client-side.
-export const revalidate = 3600;
+export const revalidate = 604800; // 7 days - capped to stay inside the ISR write budget
 
 export default function GraphPage() {
   return <GraphExplorer />;

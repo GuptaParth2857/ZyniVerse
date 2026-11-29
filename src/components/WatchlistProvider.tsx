@@ -81,7 +81,8 @@ interface WatchlistCtx {
   getProgress: (mediaId: number) => number;
   getScore: (mediaId: number) => number | null;
   getSubScores: (mediaId: number) => SubScores;
-  rate: (mediaId: number, score: number | null, type?: string, subScores?: SubScores) => number | null;
+  /** Resolves true only after the signed-in cloud write succeeds. */
+  rate: (mediaId: number, score: number | null, type?: string, subScores?: SubScores) => Promise<boolean>;
   /** True while the signed-in user's cloud list is being fetched. */
   isLoading: boolean;
   /** Non-null when the last cloud write failed (shown as a global toast). */
@@ -508,11 +509,8 @@ export function WatchlistProvider({ children }: { children: React.ReactNode }) {
     return null;
   }, []);
 
-  const rate = useCallback((mediaId: number, score: number | null, type = "ANIME", subScores?: SubScores): number | null => {
+  const rate = useCallback(async (mediaId: number, score: number | null, type = "ANIME", subScores?: SubScores): Promise<boolean> => {
     const computed = computeScore(score, subScores);
-    if (session?.user?.id) {
-      void postWatchlist({ action: "rate", mediaId, type, score: computed, subScores });
-    }
     setEntries((prev) => {
       const existing = prev.find((e) => e.mediaId === mediaId);
       const updated = {
@@ -528,7 +526,8 @@ export function WatchlistProvider({ children }: { children: React.ReactNode }) {
       }
       return [...prev, { mediaId, type, status: "PLANNING", progress: 0, total: 0, ...updated }];
     });
-    return computed;
+    if (!session?.user?.id) return false;
+    return postWatchlist({ action: "rate", mediaId, type, score: computed, subScores });
   }, [session, computeScore, postWatchlist]);
 
   const value = useMemo(

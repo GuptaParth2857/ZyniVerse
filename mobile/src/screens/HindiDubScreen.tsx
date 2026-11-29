@@ -16,6 +16,7 @@ import {
 import { useNavigation, useRoute } from '@react-navigation/native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { api } from '../services/api';
+import { AniListRateLimitError } from '../services/anilistDirect';
 import { DubAiring, DubCatalogTitle, DubGenreStat, DubLanguageStat } from '../types';
 import ScreenHeader from '../components/ScreenHeader';
 import PressableScale from '../components/PressableScale';
@@ -25,7 +26,10 @@ import AnimatedTabBar, { type AnimatedTabItem } from '../components/AnimatedTabB
 import { SkeletonBlock } from '../components/Skeletons';
 import LiveDubSchedule from '../components/LiveDubSchedule';
 import { useTheme } from '../hooks/useTheme';
+import { useReducedMotion } from '../hooks/useReducedMotion';
+import AmbientGlow from '../components/cinematic/AmbientGlow';
 import { colors, themed, spacing, fontSize, borderRadius } from '../theme';
+import { dubFormat, dubSearchTitle, dubTitleKey, type DubTitleRow } from '../utils/dub-title';
 
 
 const LANG_TINT: Record<string, string> = {
@@ -83,18 +87,28 @@ function languageTint(language: string): string {
   return LANG_TINT[language] ?? '#8b5cf6';
 }
 
-const dubResolveCache = new Map<string, number | null>();
+interface ResolveCacheEntry {
+  id: number | null;
+  t: number;
+}
 
-function dubTitleKey(value: string): string {
-  return (value || '')
-    .replace(
-      /\s*\((?:Hindi|Tamil|Telugu|Kannada|Malayalam|Bengali|Marathi|English|Dub(?:bed)?|Movie|Film|TV|Series|Season\s*\d+|S\d+)[^)]*\)/gi,
-      ' '
-    )
-    .replace(/\b(?:hindi|tamil|telugu|kannada|malayalam|bengali|marathi|dubbed|dub|movie|film|tv series|season\s*\d+|s\d+)\b/gi, ' ')
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, ' ')
-    .trim();
+const dubResolveCache = new Map<string, ResolveCacheEntry>();
+const RESOLVE_TTL_MS = 2 * 60 * 1000;
+const RESOLVE_HIT_TTL_MS = 7 * 24 * 60 * 60 * 1000;
+
+function cachedResolve(key: string): number | null | undefined {
+  const entry = dubResolveCache.get(key);
+  if (!entry) return undefined;
+  const ttl = entry.id ? RESOLVE_HIT_TTL_MS : RESOLVE_TTL_MS;
+  if (Date.now() - entry.t > ttl) {
+    dubResolveCache.delete(key);
+    return undefined;
+  }
+  return entry.id;
+}
+
+function rememberResolve(key: string, id: number | null): void {
+  dubResolveCache.set(key, { id, t: Date.now() });
 }
 
 /**
@@ -103,17 +117,16 @@ function dubTitleKey(value: string): string {
  * exact or unique, confident matches are accepted; everything else falls back
  * to Browse search instead of guessing an identity.
  */
-async function resolveDubAnilistId(title: string): Promise<number | null> {
-  const key = dubTitleKey(title);
+async function resolveDubAnilistId(row: DubTitleRow): Promise<number | null> {
+  const searchTitle = dubSearchTitle(row);
+  const key = dubTitleKey(searchTitle);
   if (!key || key.length < 3) return null;
-  const cacheKey = key;
-  if (dubResolveCache.has(cacheKey)) return dubResolveCache.get(cacheKey) ?? null;
+  const cached = cachedResolve(key);
+  if (cached !== undefined) return cached;
 
-  const clean = title
-    .replace(/\s*\((?:Hindi|Tamil|Telugu|Kannada|Malayalam|Bengali|Marathi|English|Dub(?:bed)?|Movie|Film|TV|Series|Season\s*\d+|S\d+)[^)]*\)/gi, ' ')
-    .replace(/\s+/g, ' ')
-    .trim();
-  const queries = [clean, title.trim()].filter((q, i, arr) => q && arr.indexOf(q) === i);
+  const format = dubFormat(row.kind);
+  const clean = searchTitle.replace(/\s*\([^)]*\)/g, ' ').replace(/\s+/g, ' ').trim();
+  const queries = [clean, searchTitle].filter((q, i, arr) => q && arr.indexOf(q) === i);
 
   const pickId = (entries: Array<{ id?: number; titles: string[] }>): number | null => {
     const valid = entries.filter((entry) => Number.isFinite(entry.id) && Number(entry.id) > 0);
@@ -130,43 +143,58 @@ async function resolveDubAnilistId(title: string): Promise<number | null> {
     return unique.length === 1 ? Number(unique[0].id) : null;
   };
 
+  const animeEntries = (items: Array<{ id?: number; title?: any; titleRomaji?: string | null }>) =>
+    items.map((item) => ({
+      id: Number(item.id),
+      titles: [item.title?.english, item.title?.romaji, item.title?.native, item.title?.userPreferred]
+        .filter(Boolean)
+        .map((value) => dubTitleKey(String(value)))
+        .filter(Boolean),
+    }));
+
   for (const query of queries) {
     try {
+      // Movies are resolved with AniList's MOVIE filter first so a same-named
+      // TV series cannot open instead.
+      if (format) {
+        const movies = await api.search(query, 'anime', { format });
+        const movieId = pickId(animeEntries(movies));
+        if (movieId) {
+          rememberResolve(key, movieId);
+          return movieId;
+        }
+      }
+
       const suggestions = await api.suggestions(query);
-      const id = pickId(
+      const suggestedId = pickId(
         suggestions.map((s) => ({
           id: s.id,
-          titles: [s.title, s.titleRomaji].filter(Boolean).map((value) => dubTitleKey(String(value))).filter(Boolean),
-        }))
-      );
-      if (id) {
-        dubResolveCache.set(cacheKey, id);
-        return id;
-      }
-    } catch {
-      // try the next strategy
-    }
-
-    try {
-      const results = await api.search(query, 'anime');
-      const id = pickId(
-        results.map((a) => ({
-          id: a.id,
-          titles: [a.title?.english, a.title?.romaji, a.title?.native, a.title?.userPreferred]
+          titles: [s.title, s.titleRomaji]
             .filter(Boolean)
-            .map((t) => dubTitleKey(String(t))),
+            .map((value) => dubTitleKey(String(value)))
+            .filter(Boolean),
         }))
       );
-      if (id) {
-        dubResolveCache.set(cacheKey, id);
-        return id;
+      if (suggestedId) {
+        rememberResolve(key, suggestedId);
+        return suggestedId;
       }
-    } catch {
-      // try the next query
+
+      if (!format) {
+        const results = await api.search(query, 'anime');
+        const id = pickId(animeEntries(results));
+        if (id) {
+          rememberResolve(key, id);
+          return id;
+        }
+      }
+    } catch (error) {
+      // A 429 must not be remembered as "this anime has no match".
+      if (error instanceof AniListRateLimitError) return null;
     }
   }
 
-  dubResolveCache.set(cacheKey, null);
+  rememberResolve(key, null);
   return null;
 }
 
@@ -211,6 +239,8 @@ function CatalogCard({
           <SafeImage
             uri={item.posterUrl}
             fallbackLabel={item.title}
+            lookupTitle={dubSearchTitle(item)}
+            lookupFormat={item.kind}
             style={styles.poster}
             accessibilityLabel={item.title}
           />
@@ -273,7 +303,7 @@ function CatalogTab({
   initialGenre?: string;
   onClearInitial: () => void;
   header?: ReactNode;
-  onOpenTitle: (title: string) => void;
+  onOpenTitle: (row: DubTitleRow) => void;
 }) {
   const insets = useSafeAreaInsets();
   const { width } = useWindowDimensions();
@@ -484,7 +514,7 @@ function CatalogTab({
       keyExtractor={(item) => item.id}
       numColumns={3}
       renderItem={({ item, index }) => (
-        <CatalogCard item={item} width={cardWidth} index={index} onPress={() => onOpenTitle(item.title)} />
+        <CatalogCard item={item} width={cardWidth} index={index} onPress={() => onOpenTitle(item)} />
       )}
       ListHeaderComponent={
         <>
@@ -575,7 +605,7 @@ function AiringRow({
   tint: string;
   index: number;
   now: number;
-  onOpenTitle: (title: string) => void;
+  onOpenTitle: (row: DubTitleRow) => void;
 }) {
   const countdown = countdownFrom(item.releaseAt, now);
   const meta = [item.season, item.episodeInfo].filter(Boolean).join(' · ');
@@ -584,7 +614,7 @@ function AiringRow({
     <FadeInView delay={Math.min(index, 10) * 40} offset={8}>
       <PressableScale
         scaleTo={0.99}
-        onPress={() => onOpenTitle(item.title)}
+        onPress={() => onOpenTitle(item)}
         accessibilityLabel={item.title}
         style={styles.airingCard}
       >
@@ -592,6 +622,7 @@ function AiringRow({
           <SafeImage
             uri={item.posterUrl}
             fallbackLabel={item.title}
+            lookupTitle={dubSearchTitle(item)}
             style={styles.airingPosterWrap}
             accessibilityLabel={item.title}
           />
@@ -670,7 +701,7 @@ function ScheduleTab({
 }: {
   tint: string;
   header?: ReactNode;
-  onOpenTitle: (title: string) => void;
+  onOpenTitle: (row: DubTitleRow) => void;
 }) {
   const insets = useSafeAreaInsets();
   const [view, setView] = useState<ScheduleView>('week');
@@ -1013,8 +1044,13 @@ export default function HindiDubScreen() {
   const [stats, setStats] = useState<{ total: number; languageCount: number } | null>(null);
   const [browse, setBrowse] = useState<{ language?: string; genre?: string }>({});
   const glow = useRef(new Animated.Value(0)).current;
+  const reducedMotion = useReducedMotion();
 
   useEffect(() => {
+    if (reducedMotion) {
+      glow.setValue(0);
+      return;
+    }
     const loop = Animated.loop(
       Animated.sequence([
         Animated.timing(glow, {
@@ -1033,7 +1069,7 @@ export default function HindiDubScreen() {
     );
     loop.start();
     return () => loop.stop();
-  }, [glow]);
+  }, [glow, reducedMotion]);
 
   useEffect(() => {
     let active = true;
@@ -1095,19 +1131,22 @@ export default function HindiDubScreen() {
   const clearBrowse = useCallback(() => setBrowse({}), []);
 
   const openingTitleRef = useRef<string | null>(null);
-  const openDubTitle = useCallback(async (title: string) => {
-    const key = title.trim().toLowerCase();
+  const openDubTitle = useCallback(async (row: DubTitleRow) => {
+    // Slug-derived titles recover scraped truncations; the visible title is
+    // only a fallback. All AniList lookups now use this same recovered value.
+    const title = dubSearchTitle(row);
+    const key = dubTitleKey(title);
     if (!key || openingTitleRef.current === key) return;
     openingTitleRef.current = key;
     try {
-      const anilistId = await resolveDubAnilistId(title);
+      const anilistId = await resolveDubAnilistId(row);
       if (anilistId) {
-        navigation.navigate('AnimeDetail', { id: anilistId, title: title.trim() });
+        navigation.navigate('AnimeDetail', { id: anilistId, title });
         return;
       }
-      navigation.navigate('Browse', { search: title.trim(), title: `Search: ${title.trim()}` });
+      navigation.navigate('Browse', { search: title, title: `Search: ${title}` });
     } catch {
-      navigation.navigate('Browse', { search: title.trim(), title: `Search: ${title.trim()}` });
+      navigation.navigate('Browse', { search: title, title: `Search: ${title}` });
     } finally {
       setTimeout(() => {
         if (openingTitleRef.current === key) openingTitleRef.current = null;
@@ -1184,6 +1223,7 @@ export default function HindiDubScreen() {
 
   return (
     <View style={styles.container}>
+      <AmbientGlow tint="#fbbf24" tintAlt="#f472b6" intensity={0.85} />
       <ScreenHeader title="Dub Hub" subtitle={subtitle} emoji="🇮🇳" accent={tint} right={headerRight} />
 
       {tab === 'all' || tab === 'series' || tab === 'movies' ? (

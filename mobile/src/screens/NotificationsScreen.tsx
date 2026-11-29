@@ -19,6 +19,7 @@ import { openSafeWebUrl } from '../utils/safeLinks';
 import LoadingSpinner from '../components/LoadingSpinner';
 import ErrorView from '../components/ErrorView';
 import FadeInView from '../components/FadeInView';
+import AmbientGlow from '../components/cinematic/AmbientGlow';
 
 const TYPE_ICON: Record<string, string> = {
   AIRING: '📺',
@@ -123,10 +124,12 @@ export default function NotificationsScreen() {
   }
 
   return (
-    <FlatList
+    <View style={{ flex: 1, backgroundColor: themeColors.background }}>
+      <AmbientGlow tint={themeColors.primary || '#22d3ee'} tintAlt="#a855f7" intensity={0.7} />
+      <FlatList
       data={items}
       keyExtractor={(item) => item.id}
-      style={[styles.container, { backgroundColor: themeColors.background }]}
+      style={[styles.container, { backgroundColor: 'transparent' }]}
       contentContainerStyle={{
         padding: spacing.md,
         paddingBottom: insets.bottom + spacing.xxl,
@@ -178,7 +181,8 @@ export default function NotificationsScreen() {
           </Text>
         </View>
       }
-    />
+      />
+    </View>
   );
 }
 

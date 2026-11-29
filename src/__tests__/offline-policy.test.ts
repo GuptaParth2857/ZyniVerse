@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   allCacheNames,
+  API_REVALIDATE_MS,
   cacheNameFor,
   decide,
   overflowToDelete,
@@ -40,14 +41,15 @@ describe("decide: privacy rules first", () => {
     expect(d("/api/watchlist", { mode: "navigate" }).strategy).toBe("passthrough");
   });
 
-  it("caches the public catalogue API", () => {
+  it("reuses the public catalogue API without a repeat CDN request", () => {
     const out = d("/api/anilist/trending?perPage=18");
-    expect(out.strategy).toBe("network-first");
+    expect(out.strategy).toBe("stale-while-revalidate");
     expect(out.cache).toBe("api");
+    expect(API_REVALIDATE_MS).toBe(5 * 60 * 1000);
   });
 
-  it("caches public search", () => {
-    expect(d("/api/search/semantic?q=isekai").strategy).toBe("network-first");
+  it("reuses public search without a repeat CDN request", () => {
+    expect(d("/api/search/semantic?q=isekai").strategy).toBe("stale-while-revalidate");
     expect(d("/api/search/unified?q=naruto").cache).toBe("api");
   });
 
@@ -92,7 +94,7 @@ describe("decide: navigations", () => {
 
 describe("decide: static assets", () => {
   it("caches the offline page and icons cache-first", () => {
-    for (const p of ["/offline", "/manifest.json", "/icons/icon-192.png", "/logo.png"]) {
+    for (const p of ["/offline", "/manifest.json", "/icons/icon-192.png", "/logo.png", "/zyniverse-logo-3d.png"]) {
       expect(d(p).strategy, p).toBe("cache-first");
       expect(d(p).cache, p).toBe("assets");
     }

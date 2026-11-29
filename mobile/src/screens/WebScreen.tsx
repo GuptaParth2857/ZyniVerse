@@ -11,6 +11,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useNavigation, useRoute } from '@react-navigation/native';
 import { WebView } from 'react-native-webview';
 import { useTheme } from '../hooks/useTheme';
+import { useReducedMotion } from '../hooks/useReducedMotion';
 import { api } from '../services/api';
 import { spacing, borderRadius } from '../theme';
 import { canLoadInAppWebView, internalPath, SAFE_WEB_ORIGIN } from '../utils/safeLinks';
@@ -49,6 +50,7 @@ export default function WebScreen() {
 
   const webRef = useRef<WebView>(null);
   const progress = useRef(new Animated.Value(0)).current;
+  const reducedMotion = useReducedMotion();
   const [source, setSource] = useState<Source | null>(
     needsAuth ? null : { uri: targetUrl }
   );
@@ -107,13 +109,17 @@ export default function WebScreen() {
 
   const onLoadProgress = useCallback(
     ({ nativeEvent }: any) => {
+      if (reducedMotion) {
+        progress.setValue(nativeEvent.progress);
+        return;
+      }
       Animated.timing(progress, {
         toValue: nativeEvent.progress,
         duration: 180,
         useNativeDriver: false,
       }).start();
     },
-    [progress]
+    [progress, reducedMotion]
   );
 
   const barWidth = progress.interpolate({ inputRange: [0, 1], outputRange: ['0%', '100%'] });
@@ -205,6 +211,10 @@ export default function WebScreen() {
           onLoadStart={() => setLoading(true)}
           onLoadEnd={() => {
             setLoading(false);
+            if (reducedMotion) {
+              progress.setValue(0);
+              return;
+            }
             Animated.timing(progress, { toValue: 0, duration: 250, useNativeDriver: false }).start();
           }}
           onError={() => {

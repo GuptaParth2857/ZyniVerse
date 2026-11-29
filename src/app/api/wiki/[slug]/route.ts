@@ -90,7 +90,7 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ slug
         coverImage: proxyImageUrl(page.coverImage),
       },
     });
-    resp.headers.set("Cache-Control", "public, s-maxage=600, stale-while-revalidate=1200");
+    resp.headers.set("Cache-Control", "public, s-maxage=604800, stale-while-revalidate=2592000");
     return resp;
   }
 
@@ -102,7 +102,7 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ slug
     );
     if (wikiPage) {
       const resp = NextResponse.json({ page: wikiPage });
-      resp.headers.set("Cache-Control", "public, s-maxage=600, stale-while-revalidate=1200");
+      resp.headers.set("Cache-Control", "public, s-maxage=604800, stale-while-revalidate=2592000");
       return resp;
     }
   } catch {

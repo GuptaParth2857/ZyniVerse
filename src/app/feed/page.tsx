@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { getUnifiedFeed } from "@/lib/feed";
 import FeedClient from "@/components/FeedClient";
 
-export const revalidate = 172800; // 2 hours (was 30 min)
+export const revalidate = 604800; // 7 days - capped to stay inside the ISR write budget
 
 export const metadata: Metadata = {
   robots: { index: false, follow: true },

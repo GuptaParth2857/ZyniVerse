@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { withDailyPublicCache } from "@/lib/api-cache";
 
 interface SilhouetteGame { mediaId: number; character: string; anime: string; imageUrl: string; hint: string; }
 
@@ -33,11 +34,13 @@ function getDailyGame(): SilhouetteGame {
 
 export async function GET() {
   const game = getDailyGame();
-  return NextResponse.json({
-    mediaId: game.mediaId,
-    imageUrl: game.imageUrl,
-    hint: game.hint,
-  });
+  return withDailyPublicCache(
+    NextResponse.json({
+      mediaId: game.mediaId,
+      imageUrl: game.imageUrl,
+      hint: game.hint,
+    })
+  );
 }
 
 export async function POST(req: NextRequest) {

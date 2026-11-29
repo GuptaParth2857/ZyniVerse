@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
-import { bestTitle, type Media } from "@/lib/anilist";
+import { englishTitle, type Media } from "@/lib/anilist";
 
 interface AOTD {
   day: string;
@@ -130,7 +130,7 @@ export default function AnimeOfTheDay({ companions = [] }: { companions?: Media[
                   companion.coverImage.medium ||
                   ""
                 }
-                alt={bestTitle(companion.title)}
+                alt={englishTitle(companion.title)}
                 fill
                 className="aotd-img"
                 sizes="(max-width: 767px) 100vw, (max-width: 1024px) 104px, 124px"
@@ -150,7 +150,7 @@ export default function AnimeOfTheDay({ companions = [] }: { companions?: Media[
                 {compactCount(companion.popularity)} fans
               </span>
             </div>
-            <h2 className="aotd-title">{bestTitle(companion.title)}</h2>
+            <h2 className="aotd-title">{englishTitle(companion.title)}</h2>
             <p className="aotd-why">
               Trending alongside today&apos;s pick — another anime the community is watching right now.
             </p>

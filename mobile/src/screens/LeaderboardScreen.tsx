@@ -11,6 +11,7 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTheme } from '../hooks/useTheme';
+import { useReducedMotion } from '../hooks/useReducedMotion';
 import { api, getCurrentUser } from '../services/api';
 import { LeaderboardEntry } from '../types';
 import ScreenHeader from '../components/ScreenHeader';
@@ -36,10 +37,15 @@ function PodiumCard({
   isMe: boolean;
 }) {
   const grow = useRef(new Animated.Value(0)).current;
+  const reducedMotion = useReducedMotion();
 
   useEffect(() => {
+    if (reducedMotion) {
+      grow.setValue(1);
+      return;
+    }
     Animated.spring(grow, { toValue: 1, useNativeDriver: false, friction: 7, tension: 50 }).start();
-  }, [grow]);
+  }, [grow, reducedMotion]);
 
   const blockHeight = grow.interpolate({ inputRange: [0, 1], outputRange: [0, height] });
 

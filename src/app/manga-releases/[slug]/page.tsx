@@ -15,7 +15,7 @@ import NativeBannerAd from "@/components/NativeBannerAd";
 export const revalidate = false;
 export const dynamicParams = false;
 
-const BASE_URL = process.env.NEXT_PUBLIC_BASE_URL || "https://zyverse.in";
+const BASE_URL = process.env.NEXT_PUBLIC_SOCIAL_BASE_URL || "https://zyverse.in";
 
 export function generateStaticParams() {
   return MANGA_RELEASES.map((s) => ({ slug: s.slug }));

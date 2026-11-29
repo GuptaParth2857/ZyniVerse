@@ -9,7 +9,7 @@ import { NextRequest, NextResponse } from "next/server";
 // weekly upserts + entry query against a remote pooler. `Vary: Cookie` keeps a
 // cached anonymous body from ever being served to someone with a session.
 const ANON_CACHE_HEADERS = {
-  "Cache-Control": "public, s-maxage=60, stale-while-revalidate=300",
+  "Cache-Control": "public, s-maxage=604800, stale-while-revalidate=2592000",
   Vary: "Cookie",
 };
 

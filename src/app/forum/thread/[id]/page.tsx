@@ -5,7 +5,7 @@ import { logError } from "@/lib/logger";
 // Next.js only enables on-demand ISR for a dynamic segment when
 // `generateStaticParams` exists. Empty array => no build-time prerender, but
 // hits after the first are served from the CDN instead of a billed Node render.
-export const revalidate = 259200;
+export const revalidate = 604800; // 7 days - capped to stay inside the ISR write budget
 
 export function generateStaticParams() {
   return [];
@@ -14,8 +14,8 @@ export function generateStaticParams() {
 export async function generateMetadata({ params }: { params: Promise<{ id: string }> }): Promise<Metadata> {
   const { id } = await params;
   try {
-    const baseUrl = process.env.NEXT_PUBLIC_BASE_URL || "https://zyverse.in";
-    const res = await fetch(`${baseUrl}/api/forum/threads/${id}`, { next: { revalidate: 86400 } });
+    const baseUrl = process.env.NEXT_PUBLIC_SOCIAL_BASE_URL || "https://zyverse.in";
+    const res = await fetch(`${baseUrl}/api/forum/threads/${id}`, { next: { revalidate: 604800 /* 7d data cache - capped to stay inside the ISR write budget */ } });
     if (res.ok) {
       const data = await res.json();
       return {

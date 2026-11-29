@@ -97,7 +97,7 @@ export async function GET() {
   return new NextResponse(JS, {
     headers: {
       "Content-Type": "application/javascript; charset=utf-8",
-      "Cache-Control": "public, max-age=3600, s-maxage=3600",
+      "Cache-Control": "public, max-age=3600, s-maxage=604800",
       "Access-Control-Allow-Origin": "*",
     },
   });

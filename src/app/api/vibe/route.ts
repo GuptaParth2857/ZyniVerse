@@ -9,7 +9,7 @@ export async function GET() {
     const snapshot = await getVibeSnapshot();
     return NextResponse.json(snapshot, {
       headers: {
-        "Cache-Control": "public, s-maxage=60, stale-while-revalidate=300",
+        "Cache-Control": "public, s-maxage=604800, stale-while-revalidate=2592000",
       },
     });
   } catch (e) {

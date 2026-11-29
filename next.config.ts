@@ -83,19 +83,21 @@ const nextConfig: NextConfig = {
       {
         source: "/api/anilist/:path*",
         headers: [
-          { key: "Cache-Control", value: "public, s-maxage=300, stale-while-revalidate=3600" },
+          // Longer edge cache keeps repeat catalogue reads off the origin; live
+          // widgets still refresh client-side, so this does not freeze the UI.
+          { key: "Cache-Control", value: "public, s-maxage=604800, stale-while-revalidate=2592000" },
         ],
       },
       {
         source: "/api/filler/:path*",
         headers: [
-          { key: "Cache-Control", value: "public, s-maxage=3600, stale-while-revalidate=86400" },
+          { key: "Cache-Control", value: "public, s-maxage=604800, stale-while-revalidate=2592000" },
         ],
       },
       {
         source: "/api/og/:path*",
         headers: [
-          { key: "Cache-Control", value: "public, s-maxage=86400, stale-while-revalidate=604800" },
+          { key: "Cache-Control", value: "public, s-maxage=604800, stale-while-revalidate=2592000" },
         ],
       },
       // Public, high-cardinality catalog pages render dynamically on the
@@ -126,6 +128,16 @@ const nextConfig: NextConfig = {
   },
   async redirects() {
     return [
+      // Old direct APK URLs still get the file, but from GitHub Releases rather
+      // than Vercel's deployment/origin. Keeping ~440 MB of binaries out of
+      // `public/` cuts deployment storage and Fast Origin Transfer to zero for
+      // downloads while preserving every published version.
+      {
+        source: "/ZyniVerse-:version.apk",
+        destination:
+          "https://github.com/devilgamerparth009-collab/ZyniVerse/releases/download/v:version/ZyniVerse-:version.apk",
+        permanent: true,
+      },
       // Keep only legitimate redirects - no wildcard homepage redirects
       {
         source: "/dub-schedule",
@@ -139,43 +151,57 @@ const nextConfig: NextConfig = {
         destination: "/search",
         permanent: true,
       },
-      // Old locale-prefix routes (Hindi/Telugu/Tamil) - 301 to homepage so Google
-      // consolidates instead of logging permanent 404s.
+      // GSC still lists the old hand-written slug as a redirect target. Point
+      // it at the curated city guide instead of leaving a stale 404/loop.
+      {
+        source: "/conventions/comic-con-hyderabad",
+        destination: "/conventions/hyderabad/2026",
+        permanent: true,
+      },
+      // Old locale-prefix routes (Hindi/Telugu/Tamil) and stray symbol paths
+      // were crawled on www/ws/non-www hosts and showed up as 404s in Search
+      // Console. Send them straight to the canonical homepage so Google needs
+      // only one hop, regardless of which host it fetched.
       {
         source: "/hi",
-        destination: "/",
+        destination: "https://zyverse.in/",
         permanent: true,
       },
       {
         source: "/hi/:path*",
-        destination: "/",
+        destination: "https://zyverse.in/",
         permanent: true,
       },
       {
         source: "/te",
-        destination: "/",
+        destination: "https://zyverse.in/",
         permanent: true,
       },
       {
         source: "/te/:path*",
-        destination: "/",
+        destination: "https://zyverse.in/",
         permanent: true,
       },
       {
         source: "/ta",
-        destination: "/",
+        destination: "https://zyverse.in/",
         permanent: true,
       },
       {
         source: "/ta/:path*",
-        destination: "/",
+        destination: "https://zyverse.in/",
         permanent: true,
       },
-      // A stray "$" path (crawled as https://zyverse.in/%24) is not a real page
-      // and was showing up as a permanent 404 in Search Console. Send it home.
+      // Stray "$" / "&" paths are not real pages. They were crawled as
+      // https://zyverse.in/%24 and https://zyverse.in/& and logged as 404s.
       {
         source: "/$",
-        destination: "/",
+        destination: "https://zyverse.in/",
+        permanent: true,
+      },
+      {
+        source: "/&",
+        destination: "https://zyverse.in/",
         permanent: true,
       },
       // ws.zyverse.in was an old subdomain crawled by Google; consolidate to canonical host.

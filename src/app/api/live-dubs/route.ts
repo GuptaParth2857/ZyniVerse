@@ -6,7 +6,7 @@ export async function GET() {
   const feed = await getDubFeeds();
   return Response.json(feed, {
     headers: {
-      "Cache-Control": "public, max-age=300, s-maxage=300, stale-while-revalidate=600",
+      "Cache-Control": "public, max-age=300, s-maxage=604800, stale-while-revalidate=600",
     },
   });
 }

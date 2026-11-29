@@ -14,6 +14,7 @@ import { colors, themed, spacing, fontSize, borderRadius } from '../theme';
 import { useTheme } from '../hooks/useTheme';
 import { checkForUpdate, currentVersionName } from '../services/updater';
 import FadeInView from '../components/FadeInView';
+import AmbientGlow from '../components/cinematic/AmbientGlow';
 import { api, getCurrentUser } from '../services/api';
 import { NotificationPrefs } from '../types';
 import {
@@ -25,6 +26,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import type { ThemeMode } from '../theme/ThemeContext';
 import { isChristmasWindow } from '../utils/themeUtils';
 import { openSafeWebUrl } from '../utils/safeLinks';
+import { shareApp } from '../services/share';
 
 const appConfig = require('../../app.json');
 const APP_VERSION = appConfig?.expo?.version ?? '1.4.4';
@@ -179,7 +181,7 @@ export default function SettingsScreen() {
           await api.auth.logout();
           setLoggedIn(false);
           setPrefs(null);
-          navigation.navigate('MainTabs');
+          navigation.reset({ index: 0, routes: [{ name: 'MainTabs' }] });
         }
       }
     ]);
@@ -187,6 +189,7 @@ export default function SettingsScreen() {
 
   return (
     <View style={[styles.container, { backgroundColor: themeColors.background }]}>
+      <AmbientGlow tint={themeColors.primary || '#22d3ee'} tintAlt="#a855f7" intensity={0.7} />
       <ScrollView
         showsVerticalScrollIndicator={false}
         contentContainerStyle={{ paddingBottom: insets.bottom + spacing.xxl, paddingTop: spacing.md }}
@@ -203,6 +206,13 @@ export default function SettingsScreen() {
             ) : (
               <SettingRow label="Sign In / Sign Up" onPress={() => navigation.navigate('Login')} />
             )}
+          </View>
+        </FadeInView>
+
+        <FadeInView delay={80} style={styles.group}>
+          <Text style={[styles.groupTitle, { color: themeColors.textMuted }]}>Your list</Text>
+          <View style={[styles.groupContent, { backgroundColor: themeColors.surface, borderColor: themeColors.border }]}>
+            <SettingRow label="Import AniList / MAL" onPress={() => navigation.navigate('ImportList')} />
           </View>
         </FadeInView>
 
@@ -293,6 +303,7 @@ export default function SettingsScreen() {
               value={updateLabel}
               onPress={() => navigation.navigate('Update')}
             />
+            <SettingRow label="Invite friends" onPress={() => void shareApp()} />
             <SettingRow label="Website" value="zyverse.in" onPress={() => openLink('https://zyverse.in')} />
             <SettingRow label="Terms of Service" onPress={() => openLink('https://zyverse.in/terms')} />
             <SettingRow label="Privacy Policy" onPress={() => openLink('https://zyverse.in/privacy')} />

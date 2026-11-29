@@ -4,8 +4,8 @@ import type { NextRequest } from "next/server";
 
 export const { GET } = handlers;
 
-export async function POST(req: NextRequest, ctx: { params: Promise<{ nextauth: string[] }> }) {
+export async function POST(req: NextRequest) {
   const rateCheck = await authLimiter.middleware(req);
   if (rateCheck) return rateCheck;
-  return (handlers.POST as any)(req, ctx);
+  return handlers.POST(req);
 }

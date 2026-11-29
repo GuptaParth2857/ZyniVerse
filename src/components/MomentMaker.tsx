@@ -5,6 +5,7 @@ import Image from "next/image";
 import { useSession } from "next-auth/react";
 import { motion, AnimatePresence } from "framer-motion";
 import MomentCard from "./MomentCard";
+import ModalPortal from "./ModalPortal";
 import { generateMomentPng } from "@/lib/moment-canvas";
 import { logError } from "@/lib/logger";
 
@@ -168,21 +169,24 @@ export default function MomentMaker({
   }, [quote, character, animeTitle, animeId]);
 
   return (
-    <AnimatePresence>
-      {isOpen && (
-        <motion.div
-          initial={{ opacity: 0 }}
+    <ModalPortal>
+      <AnimatePresence>
+        {isOpen && (
+          <motion.div
+          initial={false}
           animate={{ opacity: 1 }}
           exit={{ opacity: 0 }}
           transition={{ duration: 0.2 }}
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/85 backdrop-blur-sm p-4"
+          className="fixed inset-0 z-[120] flex items-center justify-center bg-black/85 backdrop-blur-sm p-4"
           onClick={onClose}
         >
+          {/* No transform entrance: a scaled/translated panel under a blurred
+              backdrop can leave only the black overlay painted. */}
           <motion.div
-            initial={{ opacity: 0, y: 24, scale: 0.97 }}
-            animate={{ opacity: 1, y: 0, scale: 1 }}
-            exit={{ opacity: 0, y: 16, scale: 0.97 }}
-            transition={{ duration: 0.25, ease: "easeOut" }}
+            initial={false}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            transition={{ duration: 0.2 }}
             className="relative w-full max-w-4xl mx-auto rounded-2xl bg-[var(--color-panel)] shadow-2xl overflow-hidden max-h-[90vh] overflow-y-auto neon-rgb-border"
             onClick={(e) => e.stopPropagation()}
           >
@@ -339,7 +343,8 @@ export default function MomentMaker({
         </div>
       </motion.div>
     </motion.div>
-      )}
-    </AnimatePresence>
+        )}
+      </AnimatePresence>
+    </ModalPortal>
   );
 }

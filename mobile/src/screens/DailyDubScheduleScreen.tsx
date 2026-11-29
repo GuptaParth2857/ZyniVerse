@@ -8,19 +8,25 @@ import {
   TouchableOpacity,
   RefreshControl,
   Animated,
-  Alert,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useNavigation } from '@react-navigation/native';
 import { useTheme } from '../hooks/useTheme';
+import { useReducedMotion } from '../hooks/useReducedMotion';
 import { api } from '../services/api';
-import { LiveDubEntry, LiveDubSource, TvChannelEntry, TvTimeSlot } from '../types';
+import {
+  DubAiring,
+  DubScheduleListResponse,
+  LiveDubEntry,
+  LiveDubSource,
+  TvChannelEntry,
+  TvTimeSlot,
+} from '../types';
 import ScreenHeader from '../components/ScreenHeader';
 import PressableScale from '../components/PressableScale';
 import FadeInView from '../components/FadeInView';
 import { spacing, borderRadius } from '../theme';
 import { cleanText, timeAgo } from '../utils/helpers';
-import { openTrustedExternalUrl } from '../utils/safeLinks';
 import ImageWithFallback from '../components/ImageWithFallback';
 import { imageCandidates } from '../lib/avatar-src';
 import { localChannelLogo } from '../utils/channelLogos';
@@ -196,13 +202,18 @@ function ChannelBadge({ channel, size = 44 }: { channel: any; size?: number }) {
 
 function Skeleton({ colors }: { colors: any }) {
   const shimmer = useRef(new Animated.Value(0)).current;
+  const reducedMotion = useReducedMotion();
   useEffect(() => {
+    if (reducedMotion) {
+      shimmer.setValue(0);
+      return;
+    }
     const loop = Animated.loop(
       Animated.timing(shimmer, { toValue: 1, duration: 1100, useNativeDriver: true })
     );
     loop.start();
     return () => loop.stop();
-  }, [shimmer]);
+  }, [reducedMotion, shimmer]);
   const opacity = shimmer.interpolate({ inputRange: [0, 0.5, 1], outputRange: [0.45, 0.9, 0.45] });
 
   return (
@@ -239,10 +250,15 @@ export default function DailyDubScheduleScreen() {
 
   const today = useMemo(istToday, []);
 
-  const [tab, setTab] = useState<'drops' | 'tv'>('drops');
+  // The synced dub schedule is the only tab with announced release timings.
+  const [tab, setTab] = useState<'schedule' | 'drops' | 'tv'>('schedule');
+  const [scheduleData, setScheduleData] = useState<DubScheduleListResponse | null>(null);
+  const [scheduleLoading, setScheduleLoading] = useState(true);
+  const [scheduleError, setScheduleError] = useState<string | null>(null);
   const [sources, setSources] = useState<LiveDubSource[]>([]);
   const [fetchedAt, setFetchedAt] = useState<string | null>(null);
   const [tvChannels, setTvChannels] = useState<TvChannelEntry[]>([]);
+  const [tvNotice, setTvNotice] = useState<string | null>(null);
   const [tvDay, setTvDay] = useState<string>(today.dayName);
   const [activeChannelId, setActiveChannelId] = useState<string | null>(null);
 
@@ -255,6 +271,20 @@ export default function DailyDubScheduleScreen() {
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [tvError, setTvError] = useState<string | null>(null);
+
+  const loadSchedule = useCallback(async () => {
+    setScheduleLoading(true);
+    try {
+      const data = await api.dub.weeklySchedule();
+      setScheduleData(data || null);
+      setScheduleError(null);
+    } catch (e: any) {
+      setScheduleData(null);
+      setScheduleError(e?.message || 'Could not load the announced schedule.');
+    } finally {
+      setScheduleLoading(false);
+    }
+  }, []);
 
   const loadDrops = useCallback(async () => {
     try {
@@ -273,8 +303,22 @@ export default function DailyDubScheduleScreen() {
     setTvLoading(true);
     try {
       const data = await api.fun.tvSchedule(day);
-      const linear = (data?.channels || []).filter(
-        (c) => c.channel?.type === 'tv' && (c.schedule?.slots?.length || 0) > 0
+      const channels = data?.channels || [];
+      // `fallback` rows are generated from a handwritten lineup, not real
+      // airings. Never present invented half-hour slots as a schedule.
+      const linear = channels.filter(
+        (c) =>
+          c.channel?.type === 'tv' &&
+          (c.schedule?.slots?.length || 0) > 0 &&
+          c.source !== 'fallback'
+      );
+      const hidden = channels.filter((c) => c.source === 'fallback').length;
+      setTvNotice(
+        hidden > 0
+          ? `${hidden} channel${hidden === 1 ? '' : 's'} using estimated guide times were hidden — no verified airing data.`
+          : data?.offlineLinear
+            ? 'This guide is offline. Times are estimates, not verified airings.'
+            : null
       );
       setTvChannels(linear);
       setTvError(null);
@@ -284,6 +328,7 @@ export default function DailyDubScheduleScreen() {
       });
     } catch (e: any) {
       setTvChannels([]);
+      setTvNotice(null);
       setTvError(e?.message || 'Could not load TV airings.');
     } finally {
       setTvLoading(false);
@@ -291,8 +336,9 @@ export default function DailyDubScheduleScreen() {
   }, []);
 
   useEffect(() => {
+    loadSchedule();
     loadDrops();
-  }, [loadDrops]);
+  }, [loadSchedule, loadDrops]);
 
   useEffect(() => {
     loadTv(today.dayName);
@@ -362,35 +408,45 @@ export default function DailyDubScheduleScreen() {
   );
 
   const nowMin = useMemo(nowIstMinutes, []);
+  // Only provider-fed EPG rows carry verified airing times. AniList-derived
+  // "live" rows use estimated 24-minute slots, so they never get a NOW badge.
   const liveCount = useMemo(
     () =>
-      tvChannels.filter((c) =>
-        (c.schedule?.slots || []).some((slot) => slotIsNow(slot, nowMin))
+      tvChannels.filter(
+        (c) =>
+          c.source === 'epg' &&
+          (c.schedule?.slots || []).some((slot) => slotIsNow(slot, nowMin))
       ).length,
     [tvChannels, nowMin]
   );
 
   const totalDrops = drops.length;
+  const announcementCount = scheduleData
+    ? scheduleData.groups.reduce((sum, group) => sum + group.items.length, 0) +
+      (scheduleData.unscheduled?.length || 0)
+    : 0;
   const weekDays = useMemo(() => {
     const idx = DAY_NAMES.indexOf(today.dayName);
     return Array.from({ length: 7 }, (_, i) => DAY_NAMES[(idx + i) % 7]);
   }, [today.dayName]);
 
-  const openEntry = async (entry: LiveDubEntry) => {
-    const opened = await openTrustedExternalUrl(entry.url);
-    if (opened) return;
-    Alert.alert('Watch link', 'An official watch link is not available for this episode yet.');
+  const openEntry = (entry: LiveDubEntry) => {
+    navigation.navigate('Browse', { search: entry.title, title: entry.title });
   };
 
   const onRefresh = async () => {
     setRefreshing(true);
-    await Promise.all([loadDrops(), tab === 'tv' ? loadTv(tvDay) : Promise.resolve()]);
+    await Promise.all([
+      loadSchedule(),
+      loadDrops(),
+      tab === 'tv' ? loadTv(tvDay) : Promise.resolve(),
+    ]);
     setRefreshing(false);
   };
 
   const subtitle = fetchedAt
-    ? `${totalDrops} real uploads · synced ${timeAgo(fetchedAt)}`
-    : 'Real Hindi, Tamil & Telugu dub uploads';
+    ? `${announcementCount} announced · ${totalDrops} uploads · synced ${timeAgo(fetchedAt)}`
+    : 'Announced dub releases and recent official uploads';
 
   return (
     <View style={{ flex: 1, backgroundColor: colors.background }}>
@@ -409,8 +465,8 @@ export default function DailyDubScheduleScreen() {
             <View style={{ flex: 1 }}>
               <Text style={[styles.heroTitle, { color: colors.text }]}>India Dub Release Tracker</Text>
               <Text style={[styles.heroText, { color: colors.textMuted }]}>
-                Every row is a real upload or TV airing with live timings. Unannounced slots are
-                shown as TBA instead of invented times.
+                Announced release times come from the synced dub schedule. Uploads are recent
+                official videos. Unannounced slots show TIME TBA — never a guessed time.
               </Text>
             </View>
           </View>
@@ -421,8 +477,9 @@ export default function DailyDubScheduleScreen() {
           <View style={[styles.tabBar, { backgroundColor: colors.surface, borderColor: colors.border }]}>
             {(
               [
-                { key: 'drops', label: `📥 New drops${totalDrops ? ` (${totalDrops})` : ''}` },
-                { key: 'tv', label: `📺 On TV${liveCount ? ` · ${liveCount} live` : ''}` },
+                { key: 'schedule', label: `📅 Schedule${announcementCount ? ` (${announcementCount})` : ''}` },
+                { key: 'drops', label: `📥 Recent uploads${totalDrops ? ` (${totalDrops})` : ''}` },
+                { key: 'tv', label: `📺 TV guide${liveCount ? ` · ${liveCount} live` : ''}` },
               ] as const
             ).map((t) => {
               const active = tab === t.key;
@@ -443,7 +500,106 @@ export default function DailyDubScheduleScreen() {
           </View>
         </FadeInView>
 
-        {tab === 'drops' ? (
+        {tab === 'schedule' ? (
+          <>
+            <FadeInView delay={70}>
+              <View style={[styles.noticeCard, { backgroundColor: colors.surface, borderColor: colors.border }]}>
+                <Text style={[styles.noticeText, { color: colors.textMuted }]}>
+                  Only announced slots get a time. Everything else shows TIME TBA — no generated airing times.
+                </Text>
+              </View>
+            </FadeInView>
+
+            {scheduleLoading ? (
+              <Skeleton colors={colors} />
+            ) : scheduleError || announcementCount === 0 ? (
+              <View style={styles.center}>
+                <Text style={{ fontSize: 38 }}>📅</Text>
+                <Text style={[styles.emptyTitle, { color: colors.text }]}>No announced releases yet</Text>
+                <Text style={[styles.centerText, { color: colors.textMuted }]}>
+                  {scheduleError || 'The synced dub schedule has no entries right now. Check recent uploads instead.'}
+                </Text>
+                <TouchableOpacity style={[styles.cta, { backgroundColor: tint }]} onPress={loadSchedule}>
+                  <Text style={styles.ctaText}>Refresh</Text>
+                </TouchableOpacity>
+              </View>
+            ) : (
+              <>
+                {(scheduleData?.groups || []).map((group) => (
+                  <React.Fragment key={group.day}>
+                    <View style={styles.groupHead}>
+                      <Text style={[styles.groupTitle, { color: colors.text }]}>{cleanText(group.day)}</Text>
+                      <Text style={[styles.groupMeta, { color: colors.textDim }]}>{group.items.length} titles</Text>
+                    </View>
+                    {group.items.map((item: DubAiring) => (
+                      <PressableScale
+                        key={item.id}
+                        onPress={() =>
+                          navigation.navigate('Browse', {
+                            search: cleanText(item.title),
+                            title: cleanText(item.title),
+                          })
+                        }
+                        style={[styles.card, { backgroundColor: colors.surface, borderColor: colors.border }]}
+                      >
+                        <View style={{ flex: 1, gap: 4 }}>
+                          <Text style={[styles.cardTitle, { color: colors.text }]} numberOfLines={2}>
+                            {cleanText(item.title)}
+                          </Text>
+                          <Text style={[styles.cardMeta, { color: colors.textDim }]} numberOfLines={1}>
+                            {cleanText(item.dayLabel || 'Weekly')}
+                            {item.timeLabel ? ` · ${cleanText(item.timeLabel)}` : ''}
+                            {item.releaseAt ? ' IST' : ' · TIME TBA'}
+                          </Text>
+                          <View style={styles.cardBottom}>
+                            <View style={[styles.epPill, { borderColor: colors.border }]}>
+                              <Text style={[styles.epText, { color: colors.textMuted }]}>
+                                {cleanText(item.episodeInfo || item.season || item.languages?.[0] || 'Dub')}
+                              </Text>
+                            </View>
+                            <Text style={[styles.watchText, { color: tint }]}>Find anime →</Text>
+                          </View>
+                        </View>
+                      </PressableScale>
+                    ))}
+                  </React.Fragment>
+                ))}
+
+                {!!scheduleData?.unscheduled?.length && (
+                  <>
+                    <View style={styles.groupHead}>
+                      <Text style={[styles.groupTitle, { color: colors.text }]}>TIME TBA</Text>
+                      <Text style={[styles.groupMeta, { color: colors.textDim }]}>
+                        {scheduleData.unscheduled.length} titles
+                      </Text>
+                    </View>
+                    {scheduleData.unscheduled.map((item: DubAiring) => (
+                      <PressableScale
+                        key={item.id}
+                        onPress={() =>
+                          navigation.navigate('Browse', {
+                            search: cleanText(item.title),
+                            title: cleanText(item.title),
+                          })
+                        }
+                        style={[styles.card, { backgroundColor: colors.surface, borderColor: colors.border }]}
+                      >
+                        <View style={{ flex: 1, gap: 4 }}>
+                          <Text style={[styles.cardTitle, { color: colors.text }]} numberOfLines={2}>
+                            {cleanText(item.title)}
+                          </Text>
+                          <Text style={[styles.cardMeta, { color: colors.textDim }]}>
+                            Announced · time to be announced
+                          </Text>
+                        </View>
+                      </PressableScale>
+                    ))}
+                  </>
+                )}
+              </>
+            )}
+          </>
+        ) : tab === 'drops' ? (
           <>
             {/* Week strip */}
             <FadeInView delay={70}>
@@ -631,7 +787,7 @@ export default function DailyDubScheduleScreen() {
                                     </Text>
                                   </View>
                                 )}
-                                <Text style={[styles.watchText, { color: tint }]}>Watch →</Text>
+                                <Text style={[styles.watchText, { color: tint }]}>Find anime →</Text>
                               </View>
                             </View>
                           </PressableScale>
@@ -679,7 +835,7 @@ export default function DailyDubScheduleScreen() {
                 <Text style={{ fontSize: 38 }}>📺</Text>
                 <Text style={[styles.emptyTitle, { color: colors.text }]}>No TV airings for this day</Text>
                 <Text style={[styles.centerText, { color: colors.textMuted }]}>
-                  {tvError || 'The live guide only carries today and tomorrow. Try the other day or refresh.'}
+                  {tvError || 'No provider-verified airings for this day. Estimated guide rows are not shown.'}
                 </Text>
                 <TouchableOpacity style={[styles.cta, { backgroundColor: tint }]} onPress={() => loadTv(tvDay)}>
                   <Text style={styles.ctaText}>Refresh</Text>
@@ -687,11 +843,21 @@ export default function DailyDubScheduleScreen() {
               </View>
             ) : (
               <>
+                {tvNotice ? (
+                  <FadeInView delay={80}>
+                    <View style={[styles.noticeCard, { backgroundColor: colors.surface, borderColor: colors.border }]}>
+                      <Text style={[styles.noticeText, { color: colors.textMuted }]}>{tvNotice}</Text>
+                    </View>
+                  </FadeInView>
+                ) : null}
+
                 <FadeInView delay={90}>
                   <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chipRow}>
                     {tvChannels.map((c) => {
                       const active = c.channel.id === activeChannelId;
-                      const isLive = (c.schedule?.slots || []).some((s) => slotIsNow(s, nowMin));
+                      const isLive =
+                        c.source === 'epg' &&
+                        (c.schedule?.slots || []).some((s) => slotIsNow(s, nowMin));
                       return (
                         <TouchableOpacity
                           key={c.channel.id}
@@ -729,14 +895,17 @@ export default function DailyDubScheduleScreen() {
                             {activeChannel.channel.name}
                           </Text>
                           <Text style={[styles.tvMeta, { color: colors.textMuted }]} numberOfLines={1}>
-                            {activeChannel.schedule?.day} · {activeChannel.schedule?.slots?.length || 0} shows
+                            {activeChannel.sourceLabel ||
+                              (activeChannel.source === 'epg' ? 'Verified EPG' : 'Guide times — verify on channel')}
+                            {` · ${activeChannel.schedule?.slots?.length || 0} shows`}
                             {activeChannel.channel.dthNumbers ? ` · ${activeChannel.channel.dthNumbers}` : ''}
                           </Text>
                         </View>
                       </View>
 
                       {(activeChannel.schedule?.slots || []).map((slot, i) => {
-                        const isNow = slotIsNow(slot, nowMin);
+                        const isNow =
+                          activeChannel.source === 'epg' && slotIsNow(slot, nowMin);
                         return (
                           <View
                             key={`${slot.start}-${i}`}
@@ -803,6 +972,15 @@ const styles = StyleSheet.create({
   heroEmoji: { fontSize: 30 },
   heroTitle: { fontSize: 15, fontWeight: '800', marginBottom: 3 },
   heroText: { fontSize: 12, lineHeight: 17 },
+  noticeCard: {
+    marginHorizontal: spacing.md,
+    marginTop: spacing.md,
+    borderWidth: 1,
+    borderRadius: borderRadius.md,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+  },
+  noticeText: { fontSize: 11, lineHeight: 16 },
   tabBar: {
     flexDirection: 'row',
     gap: 8,

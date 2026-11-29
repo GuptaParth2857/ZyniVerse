@@ -3,7 +3,7 @@ import { notFound } from "next/navigation";
 import { getToonsWithImages } from "@/lib/toons-images";
 import ToonDetailClient from "./ToonDetailClient";
 
-const BASE_URL = process.env.NEXT_PUBLIC_BASE_URL || "https://zyverse.in";
+const BASE_URL = process.env.NEXT_PUBLIC_SOCIAL_BASE_URL || "https://zyverse.in";
 
 export async function generateStaticParams() {
   const toons = await getToonsWithImages();

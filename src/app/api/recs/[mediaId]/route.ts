@@ -37,8 +37,8 @@ interface JikanRec {
 
 // Public, non-personalised data -> safe to cache at the Vercel CDN. Without an
 // explicit s-maxage every request is a MISS and a billed Node render.
-const PUBLIC_CACHE = { "Cache-Control": "public, s-maxage=21600, stale-while-revalidate=86400" };
-const SHORT_CACHE = { "Cache-Control": "public, s-maxage=300, stale-while-revalidate=3600" };
+const PUBLIC_CACHE = { "Cache-Control": "public, s-maxage=604800, stale-while-revalidate=2592000" };
+const SHORT_CACHE = { "Cache-Control": "public, s-maxage=604800, stale-while-revalidate=2592000" };
 
 export async function GET(req: NextRequest, { params }: { params: Promise<{ mediaId: string }> }) {
   const { mediaId } = await params;

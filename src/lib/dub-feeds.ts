@@ -141,7 +141,7 @@ async function fetchSource(cfg: SourceConfig): Promise<DubFeedSource> {
       // 6h, not 30 minutes: this fetch is the lowest `next.revalidate` inside
       // every dub-schedule route, so it used to set their effective ISR window
       // to 30 minutes. Dub listings change at most once a day.
-      next: { revalidate: 21600 },
+      next: { revalidate: 604800 /* 7d data cache - capped to stay inside the ISR write budget */ },
       headers: { "User-Agent": "ZyniVerse/1.0 (+https://zyverse.in)" },
     });
     if (!res.ok) throw new Error(`feed status ${res.status}`);

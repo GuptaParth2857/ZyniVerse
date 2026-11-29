@@ -6,7 +6,7 @@ import { FadeIn } from "@/components/PageTransition";
 import { logError } from "@/lib/logger";
 
 // 1 hour: reduces ISR regenerations/write pressure while keeping the pulse fresh enough.
-export const revalidate = 3600;
+export const revalidate = 604800; // 7 days - capped to stay inside the ISR write budget
 
 export const metadata: Metadata = {
   title: "Vibe — What Anime Fans Are Watching Now",

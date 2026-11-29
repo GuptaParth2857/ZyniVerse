@@ -52,6 +52,13 @@ const features = [
     link: "/fanart",
     color: "#ff6b35",
   },
+  {
+    icon: "🗳️",
+    title: "Character Polls",
+    desc: "Vote in Dream 16 brackets",
+    link: "/character-tournaments",
+    color: "#8b5cf6",
+  },
 ];
 
 export default function WhyZyniVerse() {

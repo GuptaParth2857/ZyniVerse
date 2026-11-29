@@ -199,8 +199,10 @@ export default function Hero3D({ items, stats }: { items: Media[]; stats?: HeroS
           </div>
         </div>
 
-        {/* 3D Card Stack */}
-        <div className="hidden lg:flex flex-1 items-center justify-center relative h-[500px] perspective-[1200px]">
+        {/* 3D Card Stack. PersonalizedHero covers the lower hero with z-20,
+            so this stack stays one layer above it. Only the cards are lifted —
+            the left-side spotlight copy remains behind the personalized hero. */}
+        <div className="relative z-30 hidden h-[500px] flex-1 items-center justify-center perspective-[1200px] lg:flex">
           {/* Previous card */}
           {prev && (
             <motion.div

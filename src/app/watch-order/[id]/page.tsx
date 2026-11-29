@@ -4,9 +4,16 @@ import { notFound } from "next/navigation";
 import type { Metadata } from "next";
 import WatchOrderDetail from "./WatchOrderDetail";
 import { getDubGuideForWatchOrder, getFillerForWatchOrder } from "@/lib/cross-links";
+import {
+  breadcrumbJsonLd,
+  jsonLd,
+  LAST_REVIEWED_LABEL,
+  reviewedWebPageJsonLd,
+  WATCH_ORDER_LAST_MODIFIED,
+} from "@/lib/seo-freshness";
 import styles from "../watch-order-detail.module.css";
 
-const BASE_URL = process.env.NEXT_PUBLIC_BASE_URL || "https://zyverse.in";
+const BASE_URL = process.env.NEXT_PUBLIC_SOCIAL_BASE_URL || "https://zyverse.in";
 
 // Watch-order data is committed; cache until the next deploy.
 export const revalidate = false;
@@ -93,24 +100,57 @@ export default async function WatchOrderDetailPage({ params }: Props) {
   const fillerSlug = getFillerForWatchOrder(id);
   const dubSlug = getDubGuideForWatchOrder(id);
 
-  const jsonLd = {
+  const faqs = buildWatchOrderFaqs(
+    animeName,
+    methods,
+    firstMethod,
+    methodEntries,
+    order.tip,
+    dubSlug
+  );
+  // One @graph keeps the step-by-step HowTo, the visible FAQ and the visible
+  // breadcrumb trail tied to the same reviewed page entity.
+  const watchOrderJsonLd = {
     "@context": "https://schema.org",
-    "@type": "HowTo",
-    name: `How to Watch ${animeName} — ${firstMethod}`,
-    description: order.description,
-    step: methodEntries.map((entry, i) => ({
-      "@type": "HowToStep",
-      position: i + 1,
-      name: entry.title,
-      text: entry.info,
-    })),
+    "@graph": [
+      reviewedWebPageJsonLd(
+        `${BASE_URL}/watch-order/${id}`,
+        `${animeName} Watch Order — Correct Order to Watch (2026)`,
+        order.description,
+        WATCH_ORDER_LAST_MODIFIED,
+      ),
+      breadcrumbJsonLd([
+        { name: "Home", url: BASE_URL },
+        { name: "Watch Orders", url: `${BASE_URL}/watch-order` },
+        { name: order.title },
+      ]),
+      {
+        "@type": "HowTo",
+        name: `How to Watch ${animeName} — ${firstMethod}`,
+        description: order.description,
+        step: methodEntries.map((entry, i) => ({
+          "@type": "HowToStep",
+          position: i + 1,
+          name: entry.title,
+          text: entry.info,
+        })),
+      },
+      {
+        "@type": "FAQPage",
+        mainEntity: faqs.map((faq) => ({
+          "@type": "Question",
+          name: faq.question,
+          acceptedAnswer: { "@type": "Answer", text: faq.answer },
+        })),
+      },
+    ],
   };
 
   return (
     <>
       <script
         type="application/ld+json"
-        dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }}
+        dangerouslySetInnerHTML={{ __html: jsonLd(watchOrderJsonLd) }}
       />
       <div className={`mx-auto max-w-4xl px-4 py-10 sm:px-6 ${styles.page}`}>
       {/* Breadcrumb */}
@@ -121,6 +161,9 @@ export default async function WatchOrderDetailPage({ params }: Props) {
         <span>/</span>
         <span className="text-[var(--color-ink)]">{order.title}</span>
       </nav>
+      <p className="-mt-4 mb-6 text-[10px] text-[var(--color-mute)]">
+        Last reviewed {LAST_REVIEWED_LABEL} · order and episode counts checked against official release data.
+      </p>
 
       {/* Hero Banner */}
       <div className={`mb-8 ${styles.hero}`}>
@@ -162,6 +205,26 @@ export default async function WatchOrderDetailPage({ params }: Props) {
         entries={entries}
         tip={order.tip}
       />
+
+      {/* The same answers as the FAQPage schema must be visible on the page. */}
+      <section className={styles.related} aria-labelledby="watch-order-faq-heading">
+        <h2 id="watch-order-faq-heading" className={styles.relatedTitle}>
+          {animeName} watch order FAQ
+        </h2>
+        <div className="mt-4 space-y-3">
+          {faqs.map((faq) => (
+            <details
+              key={faq.question}
+              className="rounded-xl border border-white/10 bg-white/[0.03] px-4 py-3"
+            >
+              <summary className="cursor-pointer text-sm font-semibold text-[var(--color-ink)]">
+                {faq.question}
+              </summary>
+              <p className="mt-2 text-sm leading-relaxed text-[var(--color-mute)]">{faq.answer}</p>
+            </details>
+          ))}
+        </div>
+      </section>
 
       {/* Related guides — internal links across the filler + Indian dub surfaces */}
       {(fillerSlug || dubSlug) && (
@@ -209,6 +272,53 @@ export default async function WatchOrderDetailPage({ params }: Props) {
     </div>
     </>
   );
+}
+
+interface WatchOrderFaq {
+  question: string;
+  answer: string;
+}
+
+function buildWatchOrderFaqs(
+  animeName: string,
+  methods: string[],
+  firstMethod: string,
+  entries: { title: string; info: string }[],
+  tip: string | undefined,
+  dubSlug: string | null
+): WatchOrderFaq[] {
+  const opening = entries.slice(0, 5).map((entry) => entry.title).join(", ");
+  const methodAdvice =
+    methods.length > 1
+      ? `For a first watch, use ${firstMethod}; it preserves the intended reveals. ${
+          tip || `The ${methods[1]} path follows the in-universe timeline and is better for a rewatch.`
+        }`
+      : tip || `Follow ${firstMethod}; this guide lists every entry in that sequence.`;
+
+  const faqs: WatchOrderFaq[] = [
+    {
+      question: `What is the correct ${animeName} watch order?`,
+      answer: `Start with ${firstMethod}: ${opening}${entries.length > 5 ? ", and the rest on this page" : ""}.`,
+    },
+    {
+      question: `Should I watch ${animeName} in release order or chronological order?`,
+      answer: methodAdvice,
+    },
+    {
+      question: `How many entries are in the ${animeName} watch order?`,
+      answer: `This guide lists ${entries.length} entries in ${firstMethod}${
+        methods.length > 1 ? ` plus ${methods.length - 1} alternate ordering${methods.length > 2 ? "s" : ""}` : ""
+      }.`,
+    },
+  ];
+
+  if (dubSlug) {
+    faqs.push({
+      question: `Is ${animeName} available in Hindi?`,
+      answer: `Yes — ZyniVerse tracks the Hindi-dubbed ${animeName} editions. Open the Indian dub guide linked above for platform and season details.`,
+    });
+  }
+  return faqs;
 }
 
 function getWatchEntries(slug: string): Record<string, { title: string; info: string; anilistId?: number }[]> {

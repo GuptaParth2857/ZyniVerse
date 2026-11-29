@@ -7,9 +7,9 @@ import { logError } from "@/lib/logger";
 import { POSTER_CATEGORIES, posterCategoryOf, type PosterCategory } from "@/lib/post-types";
 import NewPostComposer from "@/components/NewPostComposer";
 
-export const revalidate = 604800; // 7 days (was 12 hours, was 6 hours)
+export const revalidate = 604800; // 7 days - capped to stay inside the ISR write budget
 
-const BASE_URL = process.env.NEXT_PUBLIC_BASE_URL || "https://zyverse.in";
+const BASE_URL = process.env.NEXT_PUBLIC_SOCIAL_BASE_URL || "https://zyverse.in";
 
 interface PageProps {
   searchParams: Promise<{ cat?: string }>;

@@ -137,7 +137,7 @@ export default function EpisodePulseScreen() {
               );
             })}
             <Text style={[styles.footer, { color: colors.textDim }]}>
-              Community reactions only. Open a title for details and its official trailer.
+              Community reactions only. Open a title for full details.
             </Text>
           </>
         )}
