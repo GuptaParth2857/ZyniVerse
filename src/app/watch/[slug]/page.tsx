@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Image from "next/image";
 import { notFound } from "next/navigation";
+import { connection } from "next/server";
 import { getAnimeDetailFull, bestTitle, AniListUnavailableError } from "@/lib/anilist";
 import { getStreamingSources } from "@/lib/streaming";
 import { getFillerForAnime } from "@/lib/filler";
@@ -9,6 +10,7 @@ import { getDubPageSlugForMalId, getDubPageSlugForTitle } from "@/lib/dub-page-i
 import { PageTransition } from "@/components/PageTransition";
 import NativeBannerAd from "@/components/NativeBannerAd";
 import AdBanner from "@/components/AdBanner";
+import AnimeUnavailableCard from "@/components/AnimeUnavailableCard";
 import Link from "next/link";
 
 // Next.js only enables on-demand ISR for a dynamic segment when
@@ -69,17 +71,21 @@ export default async function WatchGuidePage({ params }: Props) {
   const mediaId = parseInt(slug);
   if (isNaN(mediaId)) notFound();
 
-  // Deliberately NOT wrapped in try/catch. A missing anime comes back as
-  // `null` (handled below), so anything *thrown* here is an upstream failure
-  // (rate limit / timeout / 5xx) for a page that really exists.
-  //
-  // This page used to catch and call notFound() on that error, and because the
-  // route is `revalidate = false` the resulting 404 was cached permanently —
-  // that is exactly what put ~220 live /watch/{id} URLs into Search Console's
-  // "Not found (404)" bucket. Letting the render throw means nothing is cached,
-  // Google sees a temporary 5xx and retries, and the page succeeds as soon as
-  // AniList recovers.
-  const media = await getAnimeDetailFull(mediaId);
+  // A missing anime comes back as `null` (handled below). AniListUnavailableError
+  // is different: the guide exists, the shared upstream is just rate-limited or
+  // down. Render an honest temporary-unavailable state instead of a 500 — but
+  // call `connection()` first so the fallback is never written to the permanent
+  // ISR cache (`revalidate = false`) and the page recovers on the next request.
+  let media;
+  try {
+    media = await getAnimeDetailFull(mediaId);
+  } catch (err) {
+    if (err instanceof AniListUnavailableError) {
+      await connection();
+      return <AnimeUnavailableCard href={`/watch/${mediaId}`} />;
+    }
+    throw err;
+  }
 
   // Guard against a null (not-thrown) upstream response, which used to crash
   // this page into a 500 instead of a clean 404.
