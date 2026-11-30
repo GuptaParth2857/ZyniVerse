@@ -75,6 +75,7 @@ export default function ContactPage() {
             <Link href="/terms" className="text-[var(--color-mute)] hover:text-[var(--color-cyan)] transition-colors">Terms of Service</Link>
             <Link href="/dmca" className="text-[var(--color-mute)] hover:text-[var(--color-cyan)] transition-colors">DMCA</Link>
             <Link href="/disclaimer" className="text-[var(--color-mute)] hover:text-[var(--color-cyan)] transition-colors">Disclaimer</Link>
+            <Link href="/editorial-policy" className="text-[var(--color-mute)] hover:text-[var(--color-cyan)] transition-colors">Editorial Policy</Link>
           </div>
         </div>
       </div>

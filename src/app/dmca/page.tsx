@@ -110,6 +110,9 @@ export default function DmcaPage() {
         <Link href="/contact" className="text-[var(--color-mute)] transition-colors hover:text-[var(--color-cyan)]">
           Contact
         </Link>
+        <Link href="/editorial-policy" className="text-[var(--color-mute)] transition-colors hover:text-[var(--color-cyan)]">
+          Editorial Policy
+        </Link>
       </div>
     </div>
   );

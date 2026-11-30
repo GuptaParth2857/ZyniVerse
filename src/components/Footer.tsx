@@ -154,6 +154,9 @@ const QUICK_LINKS = [
 const LEGAL_LINKS = [
   { label: "Privacy", href: "/privacy" },
   { label: "Terms", href: "/terms" },
+  { label: "Disclaimer", href: "/disclaimer" },
+  { label: "DMCA", href: "/dmca" },
+  { label: "Editorial Policy", href: "/editorial-policy" },
   { label: "Contact", href: "/contact" },
   { label: "Developer", href: "/developer" },
 ];

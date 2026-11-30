@@ -152,6 +152,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     { url: `${BASE_URL}/contact`,  changeFrequency: "monthly", priority: 0.5 },
     { url: `${BASE_URL}/disclaimer`,  changeFrequency: "monthly", priority: 0.3 },
     { url: `${BASE_URL}/dmca`,  changeFrequency: "monthly", priority: 0.3 },
+    { url: `${BASE_URL}/editorial-policy`,  changeFrequency: "monthly", priority: 0.3 },
   ];
 
   // Dynamic: Blog posts
