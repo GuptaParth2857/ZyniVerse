@@ -5,6 +5,8 @@ import { proxy } from "@/proxy";
 import { HUMAN_COOKIE, createHumanToken } from "@/lib/human-verification";
 
 const GOOGLEBOT = "Mozilla/5.0 (compatible; Googlebot/2.1; +http://www.google.com/bot.html)";
+const MEDIAPARTNERS = "Mediapartners-Google";
+const ADSBOT = "AdsBot-Google (+http://www.google.com/adsbot.html)";
 const TRAINING_BOT = "Mozilla/5.0 (compatible; GPTBot/1.0; +https://openai.com/gptbot)";
 const SEO_BOT = "Mozilla/5.0 (compatible; AhrefsBot/7.0; +http://ahrefs.com/robot/)";
 const SOCIAL_CRAWLER = "facebookexternalhit/1.1";
@@ -249,6 +251,30 @@ describe("proxy - high-cardinality catalog protection", () => {
       const res = await proxy(await verifiedHumanRequest(`https://zyverse.in${url}`), event);
       expect(isNext(res)).toBe(true);
     }
+  });
+});
+
+describe("proxy - AdSense crawlers", () => {
+  it("lets Mediapartners-Google read public pages without human verification redirect", async () => {
+    const { event } = makeEvent();
+    const res = await proxy(makeRequest("https://zyverse.in/search", MEDIAPARTNERS), event);
+    expect(isNext(res)).toBe(true);
+    expect(res.status).toBe(200);
+  });
+
+  it("lets AdsBot-Google read public catalog pages", async () => {
+    const { event } = makeEvent();
+    const res = await proxy(makeRequest("https://zyverse.in/anime/1", ADSBOT), event);
+    expect(isNext(res)).toBe(true);
+  });
+
+  it("still treats AdSense crawlers as bots for analytics ingest", async () => {
+    const { event } = makeEvent();
+    const res = await proxy(
+      makeRequest("https://zyverse.in/api/analytics/pageview", MEDIAPARTNERS, "POST"),
+      event
+    );
+    expect(res.status).toBe(204);
   });
 });
 

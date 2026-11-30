@@ -336,6 +336,12 @@ export async function proxy(request: NextRequest, event: NextFetchEvent) {
   const botInfo = userAgent ? detectBot(userAgent) : null;
   const isBot = botInfo !== null;
   const isDiscoveryBot = botInfo?.kind === "search" || botInfo?.kind === "ai-search";
+  // AdSense crawlers need to read public content for ad review/targeting, but
+  // they are classified as monitor bots. Treat them as public-read crawlers so
+  // human verification/rate limiting does not block content review.
+  const isAdSenseBot =
+    botInfo?.id === "Mediapartners-Google" || botInfo?.id === "AdsBot-Google";
+  const isPublicReadBot = isDiscoveryBot || isAdSenseBot;
   const isApi = pathname.startsWith("/api/");
   const isRead = method === "GET" || method === "HEAD";
 
@@ -354,7 +360,7 @@ export async function proxy(request: NextRequest, event: NextFetchEvent) {
   }
 
   // Human verification gate: first visit requires verification, then cookie allows browsing.
-  // Discovery crawlers are exempt to avoid breaking SEO/AdSense indexing.
+  // Discovery/AdSense crawlers are exempt so SEO and ad review can read public content.
   // Public catalog/content pages are handled by the client-side gate in the app layout
   // to avoid proxy redirects hurting UX/caching on crawl-heavy routes we rate-limit here.
   const hasQuery = request.nextUrl.search.length > 0;
@@ -362,7 +368,7 @@ export async function proxy(request: NextRequest, event: NextFetchEvent) {
     !isApi && (isParameterizedCatalogPath(pathname) || isFillerPath(pathname) || isSearchQueryPath(pathname, hasQuery));
   if (
     !isApi &&
-    !isDiscoveryBot &&
+    !isPublicReadBot &&
     !isPublicCatalogPage &&
     !isHumanVerificationExempt(pathname) &&
     isProtectedPageRequest(request)
@@ -476,23 +482,23 @@ export async function proxy(request: NextRequest, event: NextFetchEvent) {
 
   if (isApi) {
     if (isHighCostApiPath(pathname)) {
-      rate = isDiscoveryBot
+      rate = isPublicReadBot
         ? { scope: "api-high-discovery", max: 180, windowMs: 60_000 }
         : { scope: "api-high", max: isRead ? 45 : 25, windowMs: 60_000 };
     } else {
       // Keep general API limits generous enough for the mobile/web app while
       // still damping abusive floods.
-      rate = isDiscoveryBot
+      rate = isPublicReadBot
         ? { scope: "api-discovery", max: 300, windowMs: 60_000 }
         : { scope: "api", max: isMutating ? 60 : 150, windowMs: 60_000 };
     }
   } else if (isSearchQueryPath(pathname, hasQuery)) {
     // Search result/filter combinations are an unbounded crawl and compute trap.
-    rate = isDiscoveryBot
+    rate = isPublicReadBot
       ? { scope: "search-query-discovery", max: 120, windowMs: 60_000 }
       : { scope: "search-query", max: 40, windowMs: 60_000 };
   } else if (isFillerPath(pathname)) {
-    rate = isDiscoveryBot
+    rate = isPublicReadBot
       ? { scope: "filler-discovery", max: 180, windowMs: 60_000 }
       : { scope: "filler", max: 90, windowMs: 60_000 };
   } else if (isParameterizedCatalogPath(pathname)) {
@@ -508,8 +514,8 @@ export async function proxy(request: NextRequest, event: NextFetchEvent) {
       pathname.startsWith("/themes/") ||
       pathname.startsWith("/ost/") ||
       pathname.startsWith("/watch-order/");
-    if (isDiscoveryBot) {
-      // Allow legitimate search/AI discovery crawlers, but keep them bounded.
+    if (isPublicReadBot) {
+      // Allow legitimate search/AI discovery/AdSense crawlers, but keep them bounded.
       rate = isMirrorRoute
         ? { scope: "catalog-discovery-mirror", max: 120, windowMs: 60_000 }
         : { scope: "catalog-discovery", max: 240, windowMs: 60_000 };
