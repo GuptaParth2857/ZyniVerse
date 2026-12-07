@@ -16,7 +16,8 @@ import { FadeIn, StaggerGrid, StaggerItem } from "@/components/PageTransition";
 import NativeBannerAd from "@/components/NativeBannerAd";
 
 // 1 hour: catalogue changes are not minute-to-minute; lowers ISR churn.
-export const revalidate = 604800; // 7 days - capped to stay inside the ISR write budget
+// Render on demand so builds don't depend on DB availability.
+export const dynamic = "force-dynamic";
 
 const BASE_URL = process.env.NEXT_PUBLIC_SOCIAL_BASE_URL || "https://zyverse.in";
 
