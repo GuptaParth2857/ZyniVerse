@@ -74,9 +74,6 @@ export const viewport: Viewport = {
 
 export const metadata: Metadata = {
   metadataBase: new URL(SOCIAL_BASE_URL),
-  verification: {
-    google: "bQZyFM4ZeZTHQnmVGfddMj0Xb8DH-AvZ3xduExjVhbA",
-  },
   title: {
     default: "ZyniVerse — Anime Watch Order, Filler Guides & Schedule",
     template: "%s | ZyniVerse — Free Anime Platform",
@@ -132,7 +129,7 @@ export const metadata: Metadata = {
     apple: [{ url: "/icons/apple-touch-icon.png", sizes: "180x180", type: "image/png" }],
   },
   verification: {
-    google: process.env.NEXT_PUBLIC_GOOGLE_VERIFICATION || process.env.GOOGLE_SITE_VERIFICATION || "",
+    google: process.env.NEXT_PUBLIC_GOOGLE_VERIFICATION || process.env.GOOGLE_SITE_VERIFICATION || "bQZyFM4ZeZTHQnmVGfddMj0Xb8DH-AvZ3xduExjVhbA",
     other: {
       "yandex-verification": process.env.NEXT_PUBLIC_YANDEX_VERIFICATION || "",
       "msvalidate.01": process.env.NEXT_PUBLIC_BING_MS_VALIDATE || "",
