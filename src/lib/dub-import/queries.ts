@@ -6,10 +6,17 @@
  * Rows are converted to plain DTOs (dates as ISO strings) because they travel
  * to the client and are cached by the CDN.
  */
+import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { withFreshDubCovers } from "@/lib/dub-posters";
 import { sortLanguages } from "./parsers";
 import { DUB_SOURCES, DubSourceId } from "./sources";
+
+function isDbUnavailable(error: unknown): boolean {
+  if (error instanceof Prisma.PrismaClientInitializationError) return true;
+  const msg = error instanceof Error ? error.message : String(error);
+  return msg.includes("Can't reach database server") || msg.includes("Environment variable not found: DATABASE_URL");
+}
 
 export interface DubTitleDTO {
   id: string;
@@ -149,23 +156,31 @@ export async function getDubCatalog(query: DubCatalogQuery = {}) {
   const limit = Math.max(1, Math.min(Math.floor(query.limit ?? 24), MAX_LIMIT));
   const where = buildTitleWhere(query);
 
-  const [total, rows] = await Promise.all([
-    prisma.dubCatalogTitle.count({ where }),
-    prisma.dubCatalogTitle.findMany({
-      where,
-      orderBy: orderFor(query.sort),
-      skip: (page - 1) * limit,
-      take: limit,
-    }),
-  ]);
+  try {
+    const [total, rows] = await Promise.all([
+      prisma.dubCatalogTitle.count({ where }),
+      prisma.dubCatalogTitle.findMany({
+        where,
+        orderBy: orderFor(query.sort),
+        skip: (page - 1) * limit,
+        take: limit,
+      }),
+    ]);
 
-  return {
-    items: await withFreshDubCovers(rows.map(toTitleDTO)),
-    total,
-    page,
-    limit,
-    totalPages: Math.max(1, Math.ceil(total / limit)),
-  };
+    return {
+      items: await withFreshDubCovers(rows.map(toTitleDTO)),
+      total,
+      page,
+      limit,
+      totalPages: Math.max(1, Math.ceil(total / limit)),
+    };
+  } catch (error) {
+    if (isDbUnavailable(error)) {
+      console.warn("[dub] DB unavailable; returning empty catalog.");
+      return { items: [], total: 0, page, limit, totalPages: 1 };
+    }
+    throw error;
+  }
 }
 
 export async function getDubTitle(source: string, slug: string): Promise<DubTitleDTO | null> {
@@ -194,29 +209,37 @@ export async function getDubSchedule({ day, language, limit = 200 }: { day?: str
   if (day && day !== "All") where.dayLabel = day;
   if (language && language !== "All") where.languages = { has: language };
 
-  const rows = await prisma.dubScheduleEntry.findMany({
-    where,
-    orderBy: [{ releaseAt: "asc" }, { title: "asc" }],
-    take: Math.max(1, Math.min(limit, 400)),
-  });
+  try {
+    const rows = await prisma.dubScheduleEntry.findMany({
+      where,
+      orderBy: [{ releaseAt: "asc" }, { title: "asc" }],
+      take: Math.max(1, Math.min(limit, 400)),
+    });
 
-  const schedule: DubScheduleDTO[] = rows.map(
-    (row): DubScheduleDTO => ({
-      id: row.id,
-      source: asSource(row.source),
-      sourceName: sourceName(row.source),
-      title: row.title,
-      posterUrl: row.posterUrl,
-      season: row.season,
-      episodeInfo: row.episodeInfo,
-      languages: row.languages,
-      dayLabel: row.dayLabel,
-      timeLabel: row.timeLabel,
-      releaseAt: row.releaseAt ? row.releaseAt.toISOString() : null,
-      sourceUrl: row.sourceUrl,
-    })
-  );
-  return withFreshDubCovers(schedule);
+    const schedule: DubScheduleDTO[] = rows.map(
+      (row): DubScheduleDTO => ({
+        id: row.id,
+        source: asSource(row.source),
+        sourceName: sourceName(row.source),
+        title: row.title,
+        posterUrl: row.posterUrl,
+        season: row.season,
+        episodeInfo: row.episodeInfo,
+        languages: row.languages,
+        dayLabel: row.dayLabel,
+        timeLabel: row.timeLabel,
+        releaseAt: row.releaseAt ? row.releaseAt.toISOString() : null,
+        sourceUrl: row.sourceUrl,
+      })
+    );
+    return withFreshDubCovers(schedule);
+  } catch (error) {
+    if (isDbUnavailable(error)) {
+      console.warn("[dub] DB unavailable; returning empty schedule.");
+      return [] as DubScheduleDTO[];
+    }
+    throw error;
+  }
 }
 
 export const WEEKDAY_ORDER = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
@@ -243,28 +266,36 @@ export function groupScheduleByDay(rows: DubScheduleDTO[]) {
 }
 
 export async function getDubLanguages() {
-  const rows = await prisma.dubCatalogTitle.findMany({
-    select: { languages: true, kind: true, source: true },
-  });
+  try {
+    const rows = await prisma.dubCatalogTitle.findMany({
+      select: { languages: true, kind: true, source: true },
+    });
 
-  const counts = new Map<string, { total: number; series: number; movies: number }>();
-  for (const row of rows) {
-    for (const language of row.languages) {
-      const entry = counts.get(language) ?? { total: 0, series: 0, movies: 0 };
-      entry.total += 1;
-      if (row.kind === "movie") entry.movies += 1;
-      else entry.series += 1;
-      counts.set(language, entry);
+    const counts = new Map<string, { total: number; series: number; movies: number }>();
+    for (const row of rows) {
+      for (const language of row.languages) {
+        const entry = counts.get(language) ?? { total: 0, series: 0, movies: 0 };
+        entry.total += 1;
+        if (row.kind === "movie") entry.movies += 1;
+        else entry.series += 1;
+        counts.set(language, entry);
+      }
     }
+
+    const languages = sortLanguages([...counts.keys()]).map((language) => ({
+      language,
+      slug: language.toLowerCase(),
+      ...(counts.get(language) ?? { total: 0, series: 0, movies: 0 }),
+    }));
+
+    return languages;
+  } catch (error) {
+    if (isDbUnavailable(error)) {
+      console.warn("[dub] DB unavailable; returning empty languages.");
+      return [] as { language: string; slug: string; total: number; series: number; movies: number }[];
+    }
+    throw error;
   }
-
-  const languages = sortLanguages([...counts.keys()]).map((language) => ({
-    language,
-    slug: language.toLowerCase(),
-    ...(counts.get(language) ?? { total: 0, series: 0, movies: 0 }),
-  }));
-
-  return languages;
 }
 
 /** Top genres for a kind, ordered by how many titles carry them. */
@@ -295,30 +326,38 @@ export interface DubGenreStat {
 
 /** All genres with counts, for the native app's single "Genres" tab. */
 export async function getDubGenreStats(kind?: string, limit = 40): Promise<DubGenreStat[]> {
-  const rows = await prisma.dubCatalogTitle.findMany({
-    where: kind ? { kind } : {},
-    select: { genres: true, kind: true },
-  });
+  try {
+    const rows = await prisma.dubCatalogTitle.findMany({
+      where: kind ? { kind } : {},
+      select: { genres: true, kind: true },
+    });
 
-  const counts = new Map<string, { total: number; series: number; movies: number }>();
-  for (const row of rows) {
-    for (const genre of row.genres) {
-      const entry = counts.get(genre) ?? { total: 0, series: 0, movies: 0 };
-      entry.total += 1;
-      if (row.kind === "movie") entry.movies += 1;
-      else entry.series += 1;
-      counts.set(genre, entry);
+    const counts = new Map<string, { total: number; series: number; movies: number }>();
+    for (const row of rows) {
+      for (const genre of row.genres) {
+        const entry = counts.get(genre) ?? { total: 0, series: 0, movies: 0 };
+        entry.total += 1;
+        if (row.kind === "movie") entry.movies += 1;
+        else entry.series += 1;
+        counts.set(genre, entry);
+      }
     }
-  }
 
-  return [...counts.entries()]
-    .sort((a, b) => b[1].total - a[1].total || a[0].localeCompare(b[0]))
-    .slice(0, limit)
-    .map(([genre, value]) => ({
-      genre,
-      slug: genre.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, ""),
-      ...value,
-    }));
+    return [...counts.entries()]
+      .sort((a, b) => b[1].total - a[1].total || a[0].localeCompare(b[0]))
+      .slice(0, limit)
+      .map(([genre, value]) => ({
+        genre,
+        slug: genre.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, ""),
+        ...value,
+      }));
+  } catch (error) {
+    if (isDbUnavailable(error)) {
+      console.warn("[dub] DB unavailable; returning empty genre stats.");
+      return [];
+    }
+    throw error;
+  }
 }
 
 /** One response for the app's unified Dub Hub: stats + every browse option. */
@@ -344,58 +383,78 @@ export async function getDubOverview() {
 }
 
 export async function getDubSources() {
-  const [states, grouped] = await Promise.all([
-    prisma.dubSourceState.findMany(),
-    prisma.dubCatalogTitle.groupBy({ by: ["source"], _count: { _all: true } }),
-  ]);
+  try {
+    const [states, grouped] = await Promise.all([
+      prisma.dubSourceState.findMany(),
+      prisma.dubCatalogTitle.groupBy({ by: ["source"], _count: { _all: true } }),
+    ]);
 
-  const counts = new Map(grouped.map((g) => [g.source, g._count._all]));
+    const counts = new Map(grouped.map((g) => [g.source, g._count._all]));
 
-  return Object.values(DUB_SOURCES).map((cfg) => {
-    const state = states.find((s) => s.source === cfg.id);
-    // Stable internal redirect; the public `baseUrl` no longer leaks the
-    // current upstream hostname.
-    const redirectPath = `/go/dub/${cfg.id}`;
-    return {
-      id: cfg.id,
-      name: PUBLIC_SOURCE_LABEL,
-      shortName: "DH",
-      description: "Catalogue listing",
-      accent: cfg.accent,
-      baseUrl: redirectPath,
-      status: state?.status ?? "unknown",
-      lastCheckedAt: state?.lastCheckedAt ? state.lastCheckedAt.toISOString() : null,
-      lastSyncAt: state?.lastSyncAt ? state.lastSyncAt.toISOString() : null,
-      // Sync errors can contain an upstream hostname/brand; keep the detail in
-      // logs, not in a public API response.
-      lastError: state?.lastError ? "Catalogue check failed" : null,
-      itemCount: counts.get(cfg.id) ?? 0,
-      redirectPath,
-    };
-  });
+    return Object.values(DUB_SOURCES).map((cfg) => {
+      const state = states.find((s) => s.source === cfg.id);
+      // Stable internal redirect; the public `baseUrl` no longer leaks the
+      // current upstream hostname.
+      const redirectPath = `/go/dub/${cfg.id}`;
+      return {
+        id: cfg.id,
+        name: PUBLIC_SOURCE_LABEL,
+        shortName: "DH",
+        description: "Catalogue listing",
+        accent: cfg.accent,
+        baseUrl: redirectPath,
+        status: state?.status ?? "unknown",
+        lastCheckedAt: state?.lastCheckedAt ? state.lastCheckedAt.toISOString() : null,
+        lastSyncAt: state?.lastSyncAt ? state.lastSyncAt.toISOString() : null,
+        // Sync errors can contain an upstream hostname/brand; keep the detail in
+        // logs, not in a public API response.
+        lastError: state?.lastError ? "Catalogue check failed" : null,
+        itemCount: counts.get(cfg.id) ?? 0,
+        redirectPath,
+      };
+    });
+  } catch (error) {
+    if (isDbUnavailable(error)) {
+      console.warn("[dub] DB unavailable; returning empty sources.");
+      return Object.values(DUB_SOURCES).map((cfg) => ({
+        id: cfg.id, name: PUBLIC_SOURCE_LABEL, shortName: "DH", description: "Catalogue listing",
+        accent: cfg.accent, baseUrl: `/go/dub/${cfg.id}`, status: "unknown", lastCheckedAt: null,
+        lastSyncAt: null, lastError: null, itemCount: 0, redirectPath: `/go/dub/${cfg.id}`,
+      }));
+    }
+    throw error;
+  }
 }
 
 export async function getDubStats() {
-  const [total, series, movies, scheduleCount, sources, languages] = await Promise.all([
-    prisma.dubCatalogTitle.count(),
-    prisma.dubCatalogTitle.count({ where: { kind: "series" } }),
-    prisma.dubCatalogTitle.count({ where: { kind: "movie" } }),
-    prisma.dubScheduleEntry.count(),
-    getDubSources(),
-    getDubLanguages(),
-  ]);
+  try {
+    const [total, series, movies, scheduleCount, sources, languages] = await Promise.all([
+      prisma.dubCatalogTitle.count(),
+      prisma.dubCatalogTitle.count({ where: { kind: "series" } }),
+      prisma.dubCatalogTitle.count({ where: { kind: "movie" } }),
+      prisma.dubScheduleEntry.count(),
+      getDubSources(),
+      getDubLanguages(),
+    ]);
 
-  return {
-    total,
-    series,
-    movies,
-    scheduleCount,
-    languages: languages.length,
-    sources,
-    updatedAt: sources.reduce<string | null>((latest, s) => {
-      if (!s.lastSyncAt) return latest;
-      if (!latest || s.lastSyncAt > latest) return s.lastSyncAt;
-      return latest;
-    }, null),
-  };
+    return {
+      total,
+      series,
+      movies,
+      scheduleCount,
+      languages: languages.length,
+      sources,
+      updatedAt: sources.reduce<string | null>((latest, s) => {
+        if (!s.lastSyncAt) return latest;
+        if (!latest || s.lastSyncAt > latest) return s.lastSyncAt;
+        return latest;
+      }, null),
+    };
+  } catch (error) {
+    if (isDbUnavailable(error)) {
+      console.warn("[dub] DB unavailable; returning empty stats.");
+      return { total: 0, series: 0, movies: 0, scheduleCount: 0, languages: 0, sources: await getDubSources().catch(() => []), updatedAt: null };
+    }
+    throw error;
+  }
 }

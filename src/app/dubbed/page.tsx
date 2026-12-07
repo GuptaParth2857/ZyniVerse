@@ -8,8 +8,8 @@ import DubbedClient from "./DubbedClient";
  * shipped an empty shell and waited for a client fetch before showing anything,
  * which is why /dubbed felt slow on a cold visit.
  */
-// 15 minutes: editorial dub pages don't need 5-minute ISR churn.
-export const revalidate = 604800; // 7 days - capped to stay inside the ISR write budget
+// Render on demand so builds don't depend on DB availability.
+export const dynamic = "force-dynamic";
 
 export type LangKey = "english" | "hindi" | "tamil" | "telugu";
 
