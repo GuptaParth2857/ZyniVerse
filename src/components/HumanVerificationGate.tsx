@@ -27,7 +27,18 @@ function isVerified() {
 }
 
 function isGateExempt(pathname: string) {
-  if (pathname === "/verify-human") return true;
+  if (
+    pathname === "/" ||
+    pathname === "/privacy" ||
+    pathname === "/terms" ||
+    pathname === "/contact" ||
+    pathname === "/about" ||
+    pathname === "/disclaimer" ||
+    pathname === "/dmca" ||
+    pathname === "/editorial-policy" ||
+    pathname === "/status" ||
+    pathname === "/verify-human"
+  ) return true;
   // Auth forms stay reachable on a first visit. Bot fields, rate limiting and
   // email verification still protect them; the full-screen check used to hide
   // the login/register UI from creators before they could even try signing in.
