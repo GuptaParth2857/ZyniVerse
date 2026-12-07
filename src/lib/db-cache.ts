@@ -35,6 +35,12 @@ function isPoolTimeout(error: unknown): boolean {
   return error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2024";
 }
 
+function isDbUnavailable(error: unknown): boolean {
+  if (error instanceof Prisma.PrismaClientInitializationError) return true;
+  const msg = error instanceof Error ? error.message : String(error);
+  return msg.includes("Can't reach database server") || msg.includes("Environment variable not found: DATABASE_URL");
+}
+
 async function readWithRetry<T>(channelId: string, attempts = 3): Promise<T | null> {
   let lastError: unknown;
   for (let attempt = 0; attempt < attempts; attempt++) {
@@ -43,6 +49,11 @@ async function readWithRetry<T>(channelId: string, attempts = 3): Promise<T | nu
       return (row?.data ?? null) as T | null;
     } catch (error) {
       lastError = error;
+      // Build/runtime environments may not have DB access; fall back gracefully.
+      if (isDbUnavailable(error)) {
+        console.warn(`[db-cache] DB unavailable for ${channelId}; returning null fallback.`);
+        return null;
+      }
       // Only a saturated pool is worth retrying; anything else is a real error.
       if (!isPoolTimeout(error) || attempt === attempts - 1) break;
       await new Promise((resolve) => setTimeout(resolve, 250 * 2 ** attempt));
