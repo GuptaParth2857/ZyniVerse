@@ -74,6 +74,9 @@ export const viewport: Viewport = {
 
 export const metadata: Metadata = {
   metadataBase: new URL(SOCIAL_BASE_URL),
+  verification: {
+    google: "bQZyFM4ZeZTHQnmVGfddMj0Xb8DH-AvZ3xduExjVhbA",
+  },
   title: {
     default: "ZyniVerse — Anime Watch Order, Filler Guides & Schedule",
     template: "%s | ZyniVerse — Free Anime Platform",
